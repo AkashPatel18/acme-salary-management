@@ -5,7 +5,7 @@
 - After two failed review rounds, stop and ask the owner.
 - If time is short, cut S8, then outliers in S7. Never cut tests, role checks or deployment.
 
-## [ ] S1 Foundation (devops, then reviewer)
+## [x] S1 Foundation (devops, then reviewer)
 - `/api/health` reports app and database status; the React shell loads from the same origin.
 - One passing test per app. CI runs lint, types, tests, frontend build and image build.
 - The app is deployed and its health check passes on the live URL.
