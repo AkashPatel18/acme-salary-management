@@ -17,6 +17,16 @@ export interface EmployeeDetails extends Employee {
   title_id: number
 }
 
+export interface SalaryRecord {
+  id: number
+  salary: Money
+  effective_on: string
+  reason: string
+  created_by: string | null // null: it was imported
+  created_at: string
+  status: 'replaced' | 'not_applied' | 'planned' | 'current' | 'past'
+}
+
 /** Under this key the cache holds one employee, or without an id, all of them. */
 export const employeeKey = (id?: string | number) =>
   id === undefined ? ['employee'] : ['employee', String(id)]

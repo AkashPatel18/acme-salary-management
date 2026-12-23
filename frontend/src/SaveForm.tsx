@@ -9,13 +9,13 @@ type Values = Record<string, string>
 const IDS = ['department', 'title'] // numbers in the API, text in a form
 export const SAVE = ['save'] // marks a save, so that a page can tell one is being sent
 
-interface Props {
+interface Props<Saved> {
   method: 'POST' | 'PATCH'
   path: string
   initial: Values // every field, under the name the API uses
   conflictField?: string // where a 409 is explained
   submitLabel: string
-  onSaved: (employee: EmployeeDetails) => void
+  onSaved: (saved: Saved) => void
   onCancel?: () => void
   /** Draws the fields. `field` connects a TextField to its value and its error. */
   children: (field: (name: string, label: string) => TextFieldProps, values: Values) => ReactNode
@@ -29,8 +29,11 @@ function fieldErrors(error: Error, conflictField?: string): Values {
   return Object.fromEntries(error.detail.map(({ loc, msg }) => [loc[1], msg]))
 }
 
-/** Sends a change to one employee. Typed values stay until it has been saved. */
-export default function SaveForm(props: Props) {
+/** Sends a change to one employee. Typed values stay until it has been saved. The API
+ * answers with the employee, or with the new salary record: then use SaveForm<SalaryRecord>. */
+export default function SaveForm<Saved extends { id: number } = EmployeeDetails>(
+  props: Props<Saved>,
+) {
   const { method, path, initial, conflictField, submitLabel, onSaved, onCancel, children } = props
   const api = useApi()
   const queryClient = useQueryClient()
@@ -45,12 +48,13 @@ export default function SaveForm(props: Props) {
     mutationKey: SAVE,
     networkMode: 'always', // offline, fail at once instead of waiting with the form locked
     mutationFn: () =>
-      api<EmployeeDetails>(path, {
+      api<Saved>(path, {
         method,
         body: JSON.stringify(values, (name, value) => (IDS.includes(name) ? Number(value) : value)),
       }),
-    onSuccess: async (employee) => {
-      queryClient.setQueryData(employeeKey(employee.id), employee)
+    onSuccess: async (saved) => {
+      // Only an employee has a code. A salary record must not be stored as an employee.
+      if ('code' in saved) queryClient.setQueryData(employeeKey(saved.id), saved)
       queryClient.removeQueries({ queryKey: ['employees'] })
       // All of them, because /employees/01 has its own copy of employee 1.
       await queryClient.invalidateQueries({ queryKey: employeeKey() })
