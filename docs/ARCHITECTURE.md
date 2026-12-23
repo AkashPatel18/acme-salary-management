@@ -36,7 +36,7 @@ erDiagram
 | `app_user` | `id`, `email`, `password_hash` |
 | `session` | `token_hash`, `user_id`, `expires_at` |
 
-**Current salary:** the record with the latest `effective_on` that is not after today. If two share a date, the one entered last wins. An index on `(employee_id, effective_on DESC, id DESC)` supports this.
+**Current salary:** the record with the latest `effective_on` that is not after today, or not after the leaving date for someone who has left. If two share a date, the one entered last wins. An index on `(employee_id, effective_on DESC, id DESC)` supports this.
 
 ## API
 All paths start with `/api`. Everything except health and login needs a session.
@@ -60,7 +60,7 @@ All paths start with `/api`. Everything except health and login needs a session.
 | `GET /insights/outliers` | Signed in | People far from the median for their title and country |
 
 Money is sent as a string with a currency code: `{"amount": "85000.00", "currency": "EUR"}`.
-Errors: 401 not signed in, 404 not found, 409 conflict, 422 invalid input, 429 too many login attempts.
+Errors: 401 not signed in, 404 not found, 409 conflict, 422 invalid input, 429 too many login attempts. A 422 names each invalid field but never repeats its value.
 
 ## Security
 - Passwords are hashed with Argon2. The session token is random, and only its hash is stored.
