@@ -59,8 +59,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
       - run: docker compose build
-      - name: Start the image and check its health
+      - name: Start the image, then check its health and the page
         run: |
           docker compose up --detach
           curl --fail --silent --show-error --retry 15 --retry-delay 2 --retry-all-errors \
             http://localhost:8000/api/health || { docker compose logs; exit 1; }
+          curl --fail --silent --show-error http://localhost:8000/ | grep '<div id="root">'
