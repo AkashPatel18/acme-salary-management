@@ -11,15 +11,15 @@ import {
   TextField,
   Typography,
 } from '@mui/material'
-import { useQuery } from '@tanstack/react-query'
-import { useState } from 'react'
-import { useLocation, useParams } from 'react-router'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useState } from 'react'
+import { useLocation, useNavigate, useParams } from 'react-router'
 import { ApiError, useApi } from './api'
 import { employeeKey, type EmployeeDetails, type PageState } from './employee'
 import EmployeeForm from './EmployeeForm'
 import { formatDate, formatSalary } from './format'
 import Page, { NotFound } from './Page'
-import SaveForm from './SaveForm'
+import SaveForm, { SAVE } from './SaveForm'
 
 function Details({ employee }: { employee: EmployeeDetails }) {
   const rows = [
@@ -94,10 +94,20 @@ function LoadedEmployee({ employee }: { employee: EmployeeDetails }) {
   const state = useLocation().state as PageState
   const [message, setMessage] = useState(state?.message)
   const [open, setOpen] = useState<'edit' | 'deactivate' | null>(null)
+  const queryClient = useQueryClient()
+  const navigate = useNavigate()
+  // Shown once: a refresh must not say again that someone was added.
+  useEffect(() => {
+    if (state?.message) navigate('.', { replace: true, state: { from: state.from } })
+  }, [state, navigate])
 
   function start(what: 'edit' | 'deactivate') {
     setOpen(what)
     setMessage(undefined)
+  }
+  /** For Cancel, Escape and a click outside. A change being sent can no longer be stopped. */
+  function cancel() {
+    if (!queryClient.isMutating({ mutationKey: SAVE })) setOpen(null)
   }
   function finish(done: string) {
     setOpen(null)
@@ -110,7 +120,7 @@ function LoadedEmployee({ employee }: { employee: EmployeeDetails }) {
         <EmployeeForm
           employee={employee}
           onSaved={() => finish('Changes saved.')}
-          onCancel={() => setOpen(null)}
+          onCancel={cancel}
         />
       </Page>
     )
@@ -132,7 +142,7 @@ function LoadedEmployee({ employee }: { employee: EmployeeDetails }) {
         <DeactivateDialog
           employee={employee}
           onSaved={() => finish(`${employee.name} was deactivated.`)}
-          onCancel={() => setOpen(null)}
+          onCancel={cancel}
         />
       )}
     </Page>
@@ -148,7 +158,8 @@ export default function EmployeePage() {
     retry: false,
   })
 
-  if (employee.data) return <LoadedEmployee employee={employee.data} />
+  // The key starts afresh for another person, so that no open form carries over.
+  if (employee.data) return <LoadedEmployee key={employee.data.id} employee={employee.data} />
   if (!employee.isError) return <CircularProgress aria-label="Loading" />
   // 422 means that the address does not hold a number.
   if (employee.error instanceof ApiError && [404, 422].includes(employee.error.status)) {

@@ -6,6 +6,9 @@ import { employeeKey, type EmployeeDetails } from './employee'
 
 type Values = Record<string, string>
 
+const IDS = ['department', 'title'] // numbers in the API, text in a form
+export const SAVE = ['save'] // marks a save, so that a page can tell one is being sent
+
 interface Props {
   method: 'POST' | 'PATCH'
   path: string
@@ -39,12 +42,18 @@ export default function SaveForm(props: Props) {
   }, [errors])
 
   const save = useMutation({
-    mutationFn: () => api<EmployeeDetails>(path, { method, body: JSON.stringify(values) }),
+    mutationKey: SAVE,
+    networkMode: 'always', // offline, fail at once instead of waiting with the form locked
+    mutationFn: () =>
+      api<EmployeeDetails>(path, {
+        method,
+        body: JSON.stringify(values, (name, value) => (IDS.includes(name) ? Number(value) : value)),
+      }),
     onSuccess: async (employee) => {
-      const queryKey = employeeKey(employee.id)
-      await queryClient.cancelQueries({ queryKey }) // a late answer would be the old data
-      queryClient.setQueryData(queryKey, employee)
+      queryClient.setQueryData(employeeKey(employee.id), employee)
       queryClient.removeQueries({ queryKey: ['employees'] })
+      // All of them, because /employees/01 has its own copy of employee 1.
+      await queryClient.invalidateQueries({ queryKey: employeeKey() })
     },
     onError: (error) => setErrors(fieldErrors(error, conflictField)),
   })
@@ -80,7 +89,11 @@ export default function SaveForm(props: Props) {
         <Button type="submit" variant="contained" aria-disabled={save.isPending}>
           {submitLabel}
         </Button>
-        {onCancel && <Button onClick={onCancel}>Cancel</Button>}
+        {onCancel && (
+          <Button aria-disabled={save.isPending} onClick={onCancel}>
+            Cancel
+          </Button>
+        )}
       </Stack>
     </Stack>
   )

@@ -17,8 +17,9 @@ export interface EmployeeDetails extends Employee {
   title_id: number
 }
 
-/** Under this key the cache holds one employee. The id is the one in the address. */
-export const employeeKey = (id: string | number) => ['employee', String(id)]
+/** Under this key the cache holds one employee, or without an id, all of them. */
+export const employeeKey = (id?: string | number) =>
+  id === undefined ? ['employee'] : ['employee', String(id)]
 
 /** What links pass along: the list's search and filters, and a confirmation to show. */
 export type PageState = { from?: string; message?: string } | null
