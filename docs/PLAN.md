@@ -10,7 +10,7 @@
 - One passing test per app. CI runs lint, types, tests, frontend build and image build.
 - The app is deployed and its health check passes on the live URL.
 
-## [ ] S2 Data (light)
+## [x] S2 Data (light)
 - Migrations build the schema from an empty database.
 - The seed creates exactly 10,000 employees, each with at least one salary record.
 - Two runs from empty give identical data; running it again does not create duplicates.
