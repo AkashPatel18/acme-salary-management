@@ -14,8 +14,8 @@ import {
   TableRow,
   Typography,
 } from '@mui/material'
-import { keepPreviousData, useQuery, type UseQueryResult } from '@tanstack/react-query'
-import { useEffect, type ReactNode } from 'react'
+import { useQuery, type UseQueryResult } from '@tanstack/react-query'
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react'
 import { Link as RouterLink, useLocation, useSearchParams } from 'react-router'
 import { ApiError, useApi } from './api'
 import { Filter, PeopleFilters } from './EmployeeFilters'
@@ -69,7 +69,7 @@ const TABLE = {
 }
 
 /** Loads one section with the filters in the address, and with choices of its own. */
-function useInsight<T>(name: string, own: Record<string, string> = {}, enabled = true) {
+function useInsight<T>(name: string, own: Record<string, string> = {}, enabled = true, page = '') {
   const api = useApi()
   const [searchParams] = useSearchParams()
   // Not the whole address: the next page of outliers must not load the totals again.
@@ -78,12 +78,17 @@ function useInsight<T>(name: string, own: Record<string, string> = {}, enabled =
     const value = searchParams.get(filter)
     if (value) params.set(filter, value)
   }
-  const query = params.toString()
+  const choices = params.toString()
+  if (page) params.set('page', page)
   return useQuery({
-    queryKey: ['insights', name, query],
-    queryFn: () => api<T>(`/api/insights/${name}?${query}`),
-    placeholderData: keepPreviousData,
+    queryKey: ['insights', name, choices, page],
+    queryFn: () => api<T>(`/api/insights/${name}?${params}`),
+    // Only the next page may show the last answer while it loads. After any other choice,
+    // the old figures would stand under a filter that they do not belong to.
+    placeholderData: (last: T | undefined, lastQuery) =>
+      lastQuery?.queryKey[2] === choices ? last : undefined,
     retry: false,
+    networkMode: 'always', // offline, fail at once instead of waiting without a word
     enabled,
   })
 }
@@ -99,6 +104,15 @@ interface SectionProps<T> {
 
 /** Shows its own progress and its own failure, so that the other sections still work. */
 function Section<T>({ id, title, insight, prompt, action, children }: SectionProps<T>) {
+  const box = useRef<HTMLDivElement>(null)
+  const height = useRef(0)
+  // While loading, the section stays as high as it was, so that the page does not jump.
+  useLayoutEffect(() => {
+    if (!box.current) return
+    box.current.style.minHeight = insight.isLoading ? `${height.current}px` : ''
+    if (!insight.isLoading) height.current = box.current.offsetHeight
+  })
+
   function problem() {
     if (insight.error instanceof ApiError && insight.error.status === 422) {
       return (
@@ -144,7 +158,7 @@ function Section<T>({ id, title, insight, prompt, action, children }: SectionPro
       <Box sx={{ height: 4, my: 1 }}>
         {insight.isFetching && <LinearProgress aria-label={`Loading ${title.toLowerCase()}`} />}
       </Box>
-      {content()}
+      <div ref={box}>{content()}</div>
     </Paper>
   )
 }
@@ -321,7 +335,7 @@ function PayDistribution() {
 function Outliers() {
   const [searchParams] = useSearchParams()
   const { search } = useLocation()
-  const insight = useInsight<PageOf<Outlier>>('outliers', { page: searchParams.get('page') ?? '1' })
+  const insight = useInsight<PageOf<Outlier>>('outliers', {}, true, searchParams.get('page') ?? '1')
 
   function table(outliers: PageOf<Outlier>) {
     if (outliers.total === 0) return <Typography>Nobody is far from the median.</Typography>
