@@ -21,6 +21,7 @@ RUN useradd --system app
 USER app
 ENV PATH="/srv/backend/.venv/bin:$PATH" PYTHONUNBUFFERED=1 PORT=8000
 
-# Migrate, then start. If a migration fails, the app does not start and the host
-# keeps the previous version running. This is safe because only one instance runs.
-CMD ["sh", "-c", "alembic upgrade head && exec uvicorn app.main:create_app --factory --host 0.0.0.0 --port $PORT --workers 1"]
+# Migrate, seed, then start. The seed does nothing once employees exist. If a step fails,
+# the app does not start and the host keeps the previous version running. This is safe
+# because only one instance runs.
+CMD ["sh", "-c", "alembic upgrade head && python -m app.seed && exec uvicorn app.main:create_app --factory --host 0.0.0.0 --port $PORT --workers 1"]
