@@ -31,7 +31,7 @@
 - Add with a starting salary, edit, deactivate. Duplicate code gives 409.
 - Invalid input shows a message beside the field.
 
-## [ ] S6 Salary changes (full)
+## [x] S6 Salary changes (full)
 - A change needs a positive amount, a date on or after the hire date, and a reason.
 - Future changes appear in the history but do not affect current salary until their date.
 - For two changes on one date, the last entered wins and both remain visible.
