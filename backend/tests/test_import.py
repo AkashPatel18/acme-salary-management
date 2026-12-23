@@ -50,10 +50,11 @@ def count(engine: Engine, table: str) -> int:
         pytest.param(f"{HEADER}\n{ANA}", id="plain"),
         pytest.param(f"\ufeff{HEADER}\r\n{ANA}\r\n", id="from Excel"),
         pytest.param(f"{HEADER}\n{ANA}".replace(",", ";"), id="semicolons"),
+        pytest.param(f"{HEADER}\r{ANA}\r;;;", id="carriage returns only"),
         pytest.param(f"{HEADER}\n\n , ,,,,,\n{ANA}\n\n", id="blank lines"),
         pytest.param(
             " Salary,HIRED_ON ,title,department,country,name,code\n"
-            ' 85000.10 ,2025-03-01,engineer,SALES,DE,"Ana Lang", e1 ',
+            ' 85000.10 ,2025-03-01,engineer,SALES,de, "Ana Lang", e1 ',
             id="another order, case and spaces",
         ),
     ],
@@ -86,6 +87,7 @@ def test_a_preview_shows_who_would_be_added_and_saves_nothing(
         pytest.param(" \n", "empty", id="empty"),
         pytest.param(HEADER, "no employees", id="only the header"),
         pytest.param(f"code,name\n{ANA}", "missing", id="missing columns"),
+        pytest.param(f"{HEADER}, \n{ANA},", "has no name", id="empty column name"),
         pytest.param(f"{HEADER},Zedbonus\n{ANA},1", "not known", id="unknown column"),
         pytest.param(f"{HEADER},Code\n{ANA},E2", "more than once", id="repeated"),
         pytest.param(f'{HEADER}\n{ANA}\nE2,"Zedquux', "line 3", id="open quote"),
@@ -135,7 +137,7 @@ def test_every_problem_is_reported_with_the_line_where_its_row_starts(
         ("code", "É731"),
         ("name", "Zed\ufffdQuux"),
         ("name", "Quux" * 26),
-        ("country", "de"),
+        ("country", "XX"),
         ("hired_on", "1949-12-31"),
         ("hired_on", "2027-01-06"),
         ("hired_on", "2025-02-30"),
@@ -159,7 +161,7 @@ def test_a_file_follows_the_rules_of_the_form_and_never_repeats_a_value(
     [problem] = answer["invalid"]
     assert list(problem["errors"]) == invalid_fields(by_hand) == [field]
     if len(value) > 2:
-        assert value not in str(answer) + caplog.text
+        assert value not in problem["errors"][field] + caplog.text
 
 
 def test_a_code_can_be_used_only_once_whatever_its_case(
@@ -171,8 +173,33 @@ def test_a_code_can_be_used_only_once_whatever_its_case(
 
     assert [person["code"] for person in answer["valid"]] == ["E8"]
     assert answer["invalid"] == [
-        {"line": 3, "errors": {"code": "This code is already used"}},
-        {"line": 4, "errors": {"code": "The same code as on line 2"}},
+        {"line": 3, "code": "E7", "errors": {"code": "This code is already used"}},
+        {"line": 4, "code": "E8", "errors": {"code": "The same code as on line 2"}},
+    ]
+
+
+def test_a_problem_comes_with_the_code_as_it_was_read(api: TestClient) -> None:
+    answer = preview(
+        api, row(code="e1", salary="0"), row(code="Q" * 21), "Zed", row(code="")
+    )
+
+    assert [(r["code"], list(r["errors"])) for r in answer["invalid"]] == [
+        ("e1", ["salary"]),
+        ("Q" * 20, ["code"]),
+        ("", ["row"]),
+        ("", ["code"]),
+    ]
+    assert answer["invalid"][2]["errors"]["row"].startswith("This row has 1 value ")
+
+
+def test_a_date_that_does_not_exist_is_told_apart_from_another_format(
+    api: TestClient,
+) -> None:
+    answer = preview(api, row(hired_on="2026-02-30"), row(hired_on="03/04/2026"))
+
+    assert [problem["errors"]["hired_on"] for problem in answer["invalid"]] == [
+        "This date does not exist",
+        "Enter a date as YYYY-MM-DD",
     ]
 
 

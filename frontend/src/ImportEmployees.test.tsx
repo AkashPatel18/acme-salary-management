@@ -20,14 +20,14 @@ function row(number: number) {
 }
 
 const rows = (count: number) => Array.from({ length: count }, (_, index) => row(index + 1))
-const PROBLEM = { line: 7, errors: { salary: 'Enter an amount above 0', row: 'Too short' } }
+const PROBLEM = { line: 7, code: 'N9', errors: { salary: 'Enter an amount above 0', row: 'Too short' } }
 const preview = (valid: object[], problems: object[] = []) =>
   Response.json({ valid, invalid: problems })
 
 function choose(content: BlobPart, name = 'people.csv') {
-  fireEvent.change(screen.getByLabelText('CSV file'), {
-    target: { files: [new File([content], name)] },
-  })
+  const file = new File([content], name)
+  fireEvent.change(screen.getByLabelText('CSV file'), { target: { files: [file] } })
+  return file
 }
 
 /** An answer that arrives when the test says so. */
@@ -71,15 +71,17 @@ test('a file is checked, and saved once after a double click', async () => {
   expect(await screen.findByText('27 can be added, 1 has problems')).toBeInTheDocument()
   const [problems, valid] = screen.getAllByRole('table')
   expect(within(problems).getAllByRole('row')[1]).toHaveTextContent(
-    /7.*Salary: Enter an amount above 0.*Too short/,
+    /7.*N9.*Salary: Enter an amount above 0.*Too short/,
   )
-  expect(within(valid).getAllByRole('row')).toHaveLength(26) // the header and 25 people
+  expect(within(valid).getAllByRole('row')).toHaveLength(28) // the header and everybody
+  // The keyboard can scroll the box they are in.
+  expect(screen.getByRole('region', { name: 'Employees to add' })).toHaveAttribute('tabindex', '0')
   expect(valid).toHaveTextContent(/N1.*Person 1.*EUR\s85,000\.10/)
-  expect(screen.getByText('And 2 more.')).toBeInTheDocument()
 
   const save = screen.getByRole('button', { name: 'Add 27 employees' })
   press(save)
   press(save)
+  expect(await screen.findByRole('progressbar', { name: 'Saving' })).toBeInTheDocument()
   await saving.send(Response.json({ added: 27, invalid: [PROBLEM] }))
 
   expect(await screen.findByText('27 employees were added.')).toBeInTheDocument()
@@ -97,6 +99,7 @@ test('without a valid row there is nothing to save', async () => {
   choose('x')
 
   expect(await screen.findByText('0 can be added, 1 has problems')).toBeInTheDocument()
+  expect(screen.queryByText(/already added can be ignored/)).not.toBeInTheDocument()
   expect(screen.queryByRole('button', { name: /^Add/ })).not.toBeInTheDocument()
 })
 
@@ -176,7 +179,7 @@ test('a code taken meanwhile says that nothing was saved, and checks the file ag
   open('/employees/import', {
     [PREVIEW]: () =>
       taken
-        ? preview([], [{ line: 2, errors: { code: 'This code is already used' } }])
+        ? preview([], [{ line: 2, code: 'N1', errors: { code: 'This code is already used' } }])
         : preview([row(1)]),
     [IMPORT]: () => {
       taken = true
@@ -191,5 +194,66 @@ test('a code taken meanwhile says that nothing was saved, and checks the file ag
   click('Check again')
 
   expect(await screen.findByText(/This code is already used/)).toBeInTheDocument()
+  expect(screen.getByText(/already added can be ignored/)).toBeInTheDocument()
   expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+})
+
+test('a save without an answer says that it may have worked, and checks the file again', async () => {
+  const sent = open('/employees/import', {
+    [PREVIEW]: () => preview(rows(1000)),
+    [IMPORT]: () => Promise.reject(new TypeError('Failed to fetch')),
+  })
+  await screen.findByRole('heading', { name: 'Import employees' })
+  choose('x')
+  expect(await screen.findByText('1,000 can be added, 0 have problems')).toBeInTheDocument()
+
+  click('Add 1,000 employees')
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'No answer arrived, so the employees may have been added.',
+  )
+  click('Check again')
+
+  await vi.waitFor(() =>
+    expect(sent.map(({ request }) => request)).toEqual([PREVIEW, IMPORT, PREVIEW]),
+  )
+})
+
+test('a file that changed on the disk has to be chosen again', async () => {
+  open('/employees/import', { [PREVIEW]: () => new Response('{}', { status: 500 }) })
+  await screen.findByRole('heading', { name: 'Import employees' })
+  const file = choose('x')
+  await screen.findByRole('alert')
+  file.arrayBuffer = () => Promise.reject(new DOMException('', 'NotReadableError'))
+
+  click('Try again')
+
+  expect(await screen.findByText(/Choose it again/)).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument()
+})
+
+test('a save that adds nobody keeps the keyboard focus on the page', async () => {
+  const problem = { line: 2, code: 'N1', errors: { code: 'This code is already used' } }
+  open('/employees/import', {
+    [PREVIEW]: () => preview([row(1)]),
+    [IMPORT]: () => Response.json({ added: 0, invalid: [problem] }),
+  })
+  await screen.findByRole('heading', { name: 'Import employees' })
+  choose('x')
+  press(await screen.findByRole('button', { name: 'Add 1 employee' }))
+
+  expect(await screen.findByText('1 has problems and was not added')).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: 'Import employees' })).toHaveFocus()
+})
+
+test('the accepted countries, departments and titles can be opened', async () => {
+  open('/employees/import', {})
+  const germany = await screen.findByText(/DE \(Germany\)/)
+  expect(germany).not.toBeVisible()
+
+  fireEvent.click(screen.getByText('Accepted countries, departments and job titles'))
+
+  for (const text of [/JP \(Japan\)/, /Engineering/, /Lead Engineer/]) {
+    expect(screen.getByText(text)).toBeVisible()
+  }
+  expect(screen.getByText(/Excel may rewrite dates/)).toHaveTextContent('YYYY-MM-DD')
 })
