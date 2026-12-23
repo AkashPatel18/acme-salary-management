@@ -42,6 +42,7 @@ class ValidRow:
 @dataclass(frozen=True)
 class InvalidRow:
     line: int
+    code: str  # as in the file, to find the row where Excel numbers the lines otherwise
     errors: dict[str, str]  # by column, or under "row" for the row as a whole
 
 
@@ -160,12 +161,13 @@ class _Person(NamedTuple):
 
 
 def _parse_date(errors: dict[str, str], text: str, today: date) -> date | None:
+    if not ISO_DATE.fullmatch(text):
+        errors["hired_on"] = "Enter a date as YYYY-MM-DD"
+        return None
     try:
-        if not ISO_DATE.fullmatch(text):
-            raise ValueError
         hired_on = date.fromisoformat(text)
     except ValueError:
-        errors["hired_on"] = "Enter a date as YYYY-MM-DD"
+        errors["hired_on"] = "This date does not exist"
         return None
     check_hire_date(errors, hired_on, today)
     return hired_on
@@ -181,7 +183,8 @@ def _check_row(
     """None if there are errors."""
     code = check_code(errors, row["code"])
     name = check_name(errors, row["name"])
-    currency = reference.currencies.get(row["country"])
+    country = row["country"].upper()
+    currency = reference.currencies.get(country)
     if currency is None:
         errors["country"] = "Enter the code of a country in the app, such as DE"
     department = reference.departments.get(_key(row["department"]))
@@ -205,7 +208,7 @@ def _check_row(
             line=line,
             code=code,
             name=name,
-            country=row["country"],
+            country=country,
             department=department[1],
             title=title[1],
             hired_on=hired_on,
@@ -214,7 +217,7 @@ def _check_row(
         values={
             "employee_code": code,
             "full_name": name,
-            "country_code": row["country"],
+            "country_code": country,
             "department_id": department[0],
             "job_title_id": title[0],
             "hired_on": hired_on,
@@ -229,14 +232,17 @@ def _check(
     reference = _load_reference(connection)
     people: dict[int, _Person | None] = {}  # by line, like the errors
     errors: dict[int, dict[str, str]] = {}
+    codes: dict[int, str] = {}  # as in the file
     first_line: dict[str, int] = {}  # by code
 
     for line, cells in rows:
         found = errors[line] = {}
         if len(cells) != len(header):
-            found["row"] = f"This row has {len(cells)} values instead of {len(header)}"
+            values = "1 value" if len(cells) == 1 else f"{len(cells)} values"
+            found["row"] = f"This row has {values} instead of {len(header)}"
             continue
         row = dict(zip(header, cells, strict=True))
+        codes[line] = row["code"][:20]
         people[line] = _check_row(found, line, row, reference, today)
         if "code" not in found:
             # Even if the row has other problems: once they are fixed, the codes clash.
@@ -248,7 +254,11 @@ def _check(
         errors[first_line[code]]["code"] = "This code is already used"
     return (
         [person for line, person in people.items() if person and not errors[line]],
-        [InvalidRow(line, found) for line, found in errors.items() if found],
+        [
+            InvalidRow(line, codes.get(line, ""), found)
+            for line, found in errors.items()
+            if found
+        ],
     )
 
 
