@@ -3,20 +3,48 @@ from decimal import Decimal
 from typing import Annotated
 
 from fastapi import APIRouter, Query
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.repositories import employees as repository
 from app.repositories.employees import Filters, Sort, Status
-from app.routes.dependencies import Db, Now
+from app.routes.dependencies import CurrentUser, Db, Now
 from app.services import employees
-from app.services.employees import EmployeePage
+from app.services.employees import EmployeeDetails, EmployeePage
 
 router = APIRouter()
 
 # PostgreSQL text cannot hold a null byte. Invalid UTF-8 in a URL becomes U+FFFD.
 # Matching very long text is slow enough to hold up other requests.
 Text = Annotated[str, Query(max_length=100, pattern="^[^\x00\ufffd]*$")]
-Id = Annotated[int, Query(ge=1, le=2**31 - 1)]  # the range of a PostgreSQL integer
+Id = Annotated[int, Field(ge=1, le=2**31 - 1)]  # the range of a PostgreSQL integer
+
+
+class NewEmployee(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    code: str
+    name: str
+    country: Annotated[str, Field(pattern="^[A-Z]{2}$")]
+    department: Id
+    title: Id
+    hired_on: date
+    salary: str  # a number in JSON would pass through a float
+
+
+class EmployeeEdit(BaseModel):
+    """Anything left out stays as it is. Any other field, such as salary, is refused."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str | None = None
+    department: Id | None = None
+    title: Id | None = None
+
+
+class Deactivation(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    deactivated_on: date
 
 
 class Row(BaseModel):
@@ -75,3 +103,35 @@ def list_employees(
 ) -> EmployeePage:
     filters = Filters(q.strip(), country, department, title, status)
     return employees.list_employees(db, filters, sort, page, page_size, now.date())
+
+
+@router.post("/employees", status_code=201)
+def add_employee(
+    new: NewEmployee, db: Db, now: Now, user: CurrentUser
+) -> EmployeeDetails:
+    return employees.add_employee(
+        db, **new.model_dump(), created_by=user.id, today=now.date()
+    )
+
+
+@router.get("/employees/{employee_id}")
+def get_employee(employee_id: Id, db: Db, now: Now) -> EmployeeDetails:
+    return employees.get_employee(db, employee_id, now.date())
+
+
+@router.patch("/employees/{employee_id}")
+def edit_employee(
+    employee_id: Id, edit: EmployeeEdit, db: Db, now: Now
+) -> EmployeeDetails:
+    return employees.edit_employee(
+        db, employee_id, **edit.model_dump(), today=now.date()
+    )
+
+
+@router.post("/employees/{employee_id}/deactivate")
+def deactivate_employee(
+    employee_id: Id, body: Deactivation, db: Db, now: Now
+) -> EmployeeDetails:
+    return employees.deactivate_employee(
+        db, employee_id, body.deactivated_on, now.date()
+    )

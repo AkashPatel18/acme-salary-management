@@ -1,11 +1,22 @@
-"""SQL for the employee list and the choices used to filter it."""
+"""SQL for employees, their salaries, and the choices used to describe them."""
 
 from collections.abc import Sequence
 from datetime import date
 from decimal import Decimal
 from typing import Any, Literal, NamedTuple
 
-from sqlalchemy import Connection, Row, func, select, true
+from sqlalchemy import (
+    Connection,
+    FromClause,
+    Row,
+    Select,
+    func,
+    insert,
+    select,
+    true,
+    update,
+)
+from sqlalchemy.dialects import postgresql
 
 from app.models import (
     Country,
@@ -85,6 +96,49 @@ def count_employees(connection: Connection, filters: Filters) -> int:
     ).scalar_one()
 
 
+def _current_salary(today: date) -> FromClause:
+    """The only definition of current salary: the latest that has started. For someone
+    who has left, that is on their last day, so a raise planned for later never counts.
+    """
+    # LATERAL runs this once per employee, and the index makes it a single lookup.
+    last_day = func.least(today, Employee.deactivated_on)  # LEAST ignores NULL
+    return (
+        select(SalaryRecord.amount, SalaryRecord.currency_code)
+        .where(
+            SalaryRecord.employee_id == Employee.id,
+            SalaryRecord.effective_on <= last_day,
+        )
+        .order_by(SalaryRecord.effective_on.desc(), SalaryRecord.id.desc())
+        .limit(1)
+        .lateral("salary")
+    )
+
+
+def _select_employees(salary: FromClause) -> Select[*tuple[Any, ...]]:
+    return (
+        select(
+            Employee.id,
+            Employee.employee_code,
+            Employee.full_name,
+            Country.name.label("country"),
+            Employee.department_id,
+            Department.name.label("department"),
+            Employee.job_title_id,
+            JobTitle.name.label("title"),
+            Employee.hired_on,
+            Employee.deactivated_on,
+            salary.c.amount,
+            salary.c.currency_code,
+            Currency.minor_units,
+        )
+        .join(Country, Country.code == Employee.country_code)
+        .join(Department, Department.id == Employee.department_id)
+        .join(JobTitle, JobTitle.id == Employee.job_title_id)
+        .outerjoin(salary, true())
+        .outerjoin(Currency, Currency.code == salary.c.currency_code)
+    )
+
+
 def find_employees(
     connection: Connection,
     filters: Filters,
@@ -94,16 +148,7 @@ def find_employees(
     today: date,
 ) -> Sequence[Row[*tuple[Any, ...]]]:
     """One page of employees, each with the salary in force today, if there is one."""
-    # LATERAL runs this once per employee, and the index makes it a single lookup.
-    salary = (
-        select(SalaryRecord.amount, SalaryRecord.currency_code)
-        .where(
-            SalaryRecord.employee_id == Employee.id, SalaryRecord.effective_on <= today
-        )
-        .order_by(SalaryRecord.effective_on.desc(), SalaryRecord.id.desc())
-        .limit(1)
-        .lateral("salary")
-    )
+    salary = _current_salary(today)
     column: Any = {
         "name": Employee.full_name,
         "code": Employee.employee_code,
@@ -124,24 +169,59 @@ def find_employees(
     page = page.order_by(*order).limit(limit).offset(offset).correlate(None)
 
     return connection.execute(
-        select(
-            Employee.id,
-            Employee.employee_code,
-            Employee.full_name,
-            Country.name.label("country"),
-            Department.name.label("department"),
-            JobTitle.name.label("title"),
-            Employee.hired_on,
-            Employee.deactivated_on,
-            salary.c.amount,
-            salary.c.currency_code,
-            Currency.minor_units,
-        )
-        .join(Country, Country.code == Employee.country_code)
-        .join(Department, Department.id == Employee.department_id)
-        .join(JobTitle, JobTitle.id == Employee.job_title_id)
-        .outerjoin(salary, true())
-        .outerjoin(Currency, Currency.code == salary.c.currency_code)
-        .where(Employee.id.in_(page))
-        .order_by(*order)
+        _select_employees(salary).where(Employee.id.in_(page)).order_by(*order)
     ).all()
+
+
+def find_employee(
+    connection: Connection, employee_id: int, today: date
+) -> Row[*tuple[Any, ...]] | None:
+    return connection.execute(
+        _select_employees(_current_salary(today)).where(Employee.id == employee_id)
+    ).one_or_none()
+
+
+def find_country_currency(connection: Connection, country: str) -> Row[str, int] | None:
+    return connection.execute(
+        select(Currency.code, Currency.minor_units)
+        .join(Country, Country.currency_code == Currency.code)
+        .where(Country.code == country)
+    ).one_or_none()
+
+
+def exists(
+    connection: Connection, table: type[Department] | type[JobTitle], row_id: int
+) -> bool:
+    return connection.scalar(select(table.id).where(table.id == row_id)) is not None
+
+
+def add_employee(connection: Connection, values: dict[str, Any]) -> int | None:
+    """The new id, or None if the code is taken, even by a simultaneous request."""
+    return connection.scalar(
+        postgresql.insert(Employee)
+        .values(values)
+        .on_conflict_do_nothing(index_elements=[Employee.employee_code])
+        .returning(Employee.id)
+    )
+
+
+def add_salary(connection: Connection, values: dict[str, Any]) -> None:
+    connection.execute(insert(SalaryRecord).values(values))
+
+
+def update_employee(
+    connection: Connection, employee_id: int, values: dict[str, Any]
+) -> None:
+    connection.execute(
+        update(Employee).where(Employee.id == employee_id).values(values)
+    )
+
+
+def deactivate_employee(connection: Connection, employee_id: int, day: date) -> bool:
+    """False if they had already left, even through a simultaneous request."""
+    updated = connection.execute(
+        update(Employee)
+        .where(Employee.id == employee_id, Employee.deactivated_on.is_(None))
+        .values(deactivated_on=day)
+    )
+    return updated.rowcount == 1
