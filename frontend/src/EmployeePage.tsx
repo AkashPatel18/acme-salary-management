@@ -123,7 +123,7 @@ function ChangeSalaryDialog({ employee, onSaved, onCancel }: DialogProps) {
                 slotProps={{ htmlInput: { inputMode: 'decimal' } }}
               />
               <TextField
-                {...field('effective_on', 'Start date')}
+                {...field('effective_on', 'Start date', 'Starts at midnight UTC')}
                 type="date"
                 slotProps={{ inputLabel: { shrink: true } }}
               />

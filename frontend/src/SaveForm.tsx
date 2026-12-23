@@ -17,9 +17,9 @@ interface Props<Saved> {
   submitLabel: string
   onSaved: (saved: Saved) => void
   onCancel?: () => void
-  /** Draws the fields. `field` connects a TextField to its value and its error. */
+  /** Draws the fields. `field` connects a TextField to its value and its error or hint. */
   children: (
-    field: (name: string, label: string) => TextFieldProps,
+    field: (name: string, label: string, hint?: string) => TextFieldProps,
     values: Values,
   ) => ReactNode
 }
@@ -80,14 +80,14 @@ export default function SaveForm<Saved extends { id: number } = EmployeeDetails>
     else save.reset()
   }
 
-  const field = (name: string, label: string): TextFieldProps => ({
+  const field = (name: string, label: string, hint?: string): TextFieldProps => ({
     id: name,
     label,
     required: true,
     value: values[name],
     onChange: (event) => setValues({ ...values, [name]: event.target.value }),
     error: name in errors,
-    helperText: errors[name],
+    helperText: errors[name] ?? hint,
   })
   const unexplained = save.isError && !Object.keys(errors).some((name) => name in values)
 
