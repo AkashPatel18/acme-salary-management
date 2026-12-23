@@ -5,9 +5,9 @@ from fastapi import APIRouter, Depends
 from app.repositories.employees import Filters
 from app.repositories.insights import Grouping
 from app.routes.dependencies import Db, Now
-from app.routes.employees import Id, Text
+from app.routes.employees import Id, PageNumber, PageSize, Text
 from app.services import insights
-from app.services.insights import Breakdown, Distribution, Summary
+from app.services.insights import Breakdown, Distribution, OutlierPage, Summary
 
 router = APIRouter(prefix="/insights")
 
@@ -40,3 +40,14 @@ def distribution(
     title: Id | None = None,
 ) -> Distribution:
     return insights.distribute(db, country, department, title, now.date())
+
+
+@router.get("/outliers")
+def outliers(
+    db: Db,
+    now: Now,
+    filters: InsightFilters,
+    page: PageNumber = 1,
+    page_size: PageSize = 25,
+) -> OutlierPage:
+    return insights.list_outliers(db, filters, page, page_size, now.date())

@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 from datetime import date
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from itertools import count
 from typing import TypedDict
 
@@ -10,8 +10,12 @@ from sqlalchemy import Connection
 
 from app.repositories import employees, insights
 from app.repositories.employees import Filters
-from app.repositories.insights import Grouping
+from app.repositories.insights import Grouping, OutlierRule
 from app.services.money import Money, to_money
+
+# Strictly below 80% or above 120% of the median of at least 5 people. The page explains
+# this rule to the user, in frontend/src/Insights.tsx.
+OUTLIER_RULE = OutlierRule(below_percent=80, above_percent=120, smallest_group=5)
 
 MOST_BANDS = 20
 
@@ -53,6 +57,27 @@ Band = TypedDict("Band", {"from": Money, "to": Money, "headcount": int})
 class Distribution:
     currency: str | None  # None for an unknown country
     bands: list[Band]
+
+
+@dataclass(frozen=True)
+class Outlier:
+    id: int
+    code: str
+    name: str
+    country: str
+    department: str
+    title: str
+    salary: Money
+    median: Money
+    percent_of_median: Decimal  # a string in JSON
+
+
+@dataclass(frozen=True)
+class OutlierPage:
+    items: list[Outlier]
+    total: int
+    page: int
+    page_size: int
 
 
 def summarise(connection: Connection, filters: Filters, today: date) -> Summary:
@@ -146,4 +171,38 @@ def distribute(
             }
             for number in range(int(lowest // width), int(highest // width) + 1)
         ],
+    )
+
+
+def list_outliers(
+    connection: Connection, filters: Filters, page: int, page_size: int, today: date
+) -> OutlierPage:
+    rows = insights.find_outliers(
+        connection,
+        filters,
+        OUTLIER_RULE,
+        limit=page_size,
+        offset=(page - 1) * page_size,
+        today=today,
+    )
+    return OutlierPage(
+        items=[
+            Outlier(
+                id=row.id,
+                code=row.employee_code,
+                name=row.full_name,
+                country=row.country,
+                department=row.department,
+                title=row.title,
+                salary=to_money(row.amount, row.currency_code, row.minor_units),
+                median=to_money(row.median, row.currency_code, row.minor_units),
+                percent_of_median=(row.amount * 100 / row.median).quantize(
+                    Decimal("0.1"), ROUND_HALF_UP
+                ),
+            )
+            for row in rows
+        ],
+        total=insights.count_outliers(connection, filters, OUTLIER_RULE, today),
+        page=page,
+        page_size=page_size,
     )

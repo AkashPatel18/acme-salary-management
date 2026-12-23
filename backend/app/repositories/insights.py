@@ -3,7 +3,7 @@
 from collections.abc import Sequence
 from datetime import date
 from decimal import Decimal
-from typing import Any, Literal
+from typing import Any, Literal, NamedTuple
 
 from sqlalchemy import (
     CTE,
@@ -11,6 +11,7 @@ from sqlalchemy import (
     Connection,
     Numeric,
     Row,
+    Select,
     func,
     select,
     true,
@@ -21,6 +22,12 @@ from app.models import Country, Currency, Department, Employee, JobTitle
 from app.repositories.employees import Filters, conditions_for, current_salary
 
 Grouping = Literal["country", "department", "title"]
+
+
+class OutlierRule(NamedTuple):
+    below_percent: int
+    above_percent: int
+    smallest_group: int
 
 
 def _people(filters: Filters, today: date) -> CTE:
@@ -119,3 +126,80 @@ def count_by_band(
     band = func.div(_people(filters, today).c.amount, width).label("band")
     rows = connection.execute(select(band, func.count()).group_by(band))
     return {int(number): headcount for number, headcount in rows}
+
+
+def _outliers(
+    filters: Filters, rule: OutlierRule, today: date
+) -> Select[*tuple[Any, ...]]:
+    """Not sorted, and without the details that only the page on screen needs."""
+    # Medians come from everybody. The filters only choose who is listed, further down.
+    people = _people(Filters("", None, None, None, "active"), today)
+    medians = (
+        select(
+            people.c.country_code,
+            people.c.job_title_id,
+            _median(people.c.amount).label("median"),
+        )
+        .group_by(people.c.country_code, people.c.job_title_id)
+        .having(func.count() >= rule.smallest_group)
+        .cte("medians")
+    )
+    # Multiplying both sides keeps the comparison exact, so 80% itself is never below.
+    percent = people.c.amount * 100
+    return (
+        select(people.c.id, people.c.amount, medians.c.median)
+        .join(
+            medians,
+            (medians.c.country_code == people.c.country_code)
+            & (medians.c.job_title_id == people.c.job_title_id),
+        )
+        .join(Employee, Employee.id == people.c.id)
+        .where(
+            (percent < medians.c.median * rule.below_percent)
+            | (percent > medians.c.median * rule.above_percent),
+            *conditions_for(filters),
+        )
+    )
+
+
+def count_outliers(
+    connection: Connection, filters: Filters, rule: OutlierRule, today: date
+) -> int:
+    outliers = _outliers(filters, rule, today).subquery()
+    return connection.execute(select(func.count()).select_from(outliers)).scalar_one()
+
+
+def find_outliers(
+    connection: Connection,
+    filters: Filters,
+    rule: OutlierRule,
+    limit: int,
+    offset: int,
+    today: date,
+) -> Sequence[Row[*tuple[Any, ...]]]:
+    """One page, furthest from the median first."""
+    outlier = _outliers(filters, rule, today).subquery("outlier")
+    # A share of the median, because distances in different currencies do not compare.
+    distance = func.abs(outlier.c.amount - outlier.c.median) / outlier.c.median
+    return connection.execute(
+        select(
+            Employee.id,
+            Employee.employee_code,
+            Employee.full_name,
+            Country.name.label("country"),
+            Department.name.label("department"),
+            JobTitle.name.label("title"),
+            outlier.c.amount,
+            outlier.c.median,
+            Currency.code.label("currency_code"),
+            Currency.minor_units,
+        )
+        .join(outlier, outlier.c.id == Employee.id)
+        .join(Country, Country.code == Employee.country_code)
+        .join(Currency, Currency.code == Country.currency_code)
+        .join(Department, Department.id == Employee.department_id)
+        .join(JobTitle, JobTitle.id == Employee.job_title_id)
+        .order_by(distance.desc(), Employee.id)
+        .limit(limit)
+        .offset(offset)
+    ).all()
