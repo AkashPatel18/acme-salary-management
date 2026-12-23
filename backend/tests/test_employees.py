@@ -1,98 +1,15 @@
 """The employee list, against a few people added by each test and removed after it."""
 
-from collections.abc import Callable, Iterator
-from datetime import date
 from decimal import Decimal
-from pathlib import Path
 from typing import Any
 
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from sqlalchemy import Engine, event, insert, text
+from sqlalchemy import event
 
-from app.main import create_app
-from app.models import Employee, SalaryRecord
-from app.repositories.accounts import User
-from app.routes.dependencies import require_user
 from app.services.money import Money, to_money
-from app.settings import Settings
-from tests.conftest import EMAIL, FakeClock
-
-REFERENCE_ROWS = """
-INSERT INTO currency (code, minor_units, usd_rate, rate_date) VALUES
-    ('EUR', 2, 1.10, '2025-12-01'),
-    ('JPY', 0, 0.0067, '2025-12-01');
-INSERT INTO country (code, name, currency_code) VALUES
-    ('JP', 'Japan', 'JPY'), ('DE', 'Germany', 'EUR');
-INSERT INTO department (id, name) VALUES (1, 'Sales'), (2, 'Engineering');
-INSERT INTO job_title (id, name) VALUES (1, 'Engineer'), (2, 'Accountant');
-"""
-TABLES = "salary_record employee country currency department job_title".split()
-
-Hire = Callable[..., None]
-
-
-@pytest.fixture
-def app(engine: Engine, database_url: str, clock: FakeClock) -> Iterator[FastAPI]:
-    """Signed in, without the slow password check. test_access.py covers sessions."""
-    app = create_app(Settings(database_url=database_url, static_dir=Path()), clock)
-    app.dependency_overrides[require_user] = lambda: User(1, EMAIL)
-    with engine.begin() as connection:
-        connection.execute(text(REFERENCE_ROWS))
-    yield app
-    with engine.begin() as connection:
-        for table in TABLES:
-            connection.execute(text(f"DELETE FROM {table}"))  # noqa: S608
-
-
-@pytest.fixture
-def api(app: FastAPI) -> Iterator[TestClient]:
-    with TestClient(app) as client:
-        yield client
-
-
-@pytest.fixture
-def hire(app: FastAPI, engine: Engine) -> Hire:
-    """Add someone. Salaries are (first day, amount) pairs, in the order entered."""
-
-    def hire(
-        code: str,
-        name: str = "Test Person",
-        *,
-        country: str = "DE",
-        department: int = 1,
-        title: int = 1,
-        hired_on: str = "2020-01-01",
-        left_on: str | None = None,
-        salaries: tuple[tuple[str, str], ...] = (("2020-01-01", "50000"),),
-    ) -> None:
-        with engine.begin() as connection:
-            employee_id = connection.scalar(
-                insert(Employee).returning(Employee.id),
-                {
-                    "employee_code": code,
-                    "full_name": name,
-                    "country_code": country,
-                    "department_id": department,
-                    "job_title_id": title,
-                    "hired_on": date.fromisoformat(hired_on),
-                    "deactivated_on": left_on and date.fromisoformat(left_on),
-                },
-            )
-            for effective_on, amount in salaries:
-                connection.execute(
-                    insert(SalaryRecord),
-                    {
-                        "employee_id": employee_id,
-                        "amount": amount,
-                        "currency_code": {"DE": "EUR", "JP": "JPY"}[country],
-                        "effective_on": date.fromisoformat(effective_on),
-                        "reason": "Test",
-                    },
-                )
-
-    return hire
+from tests.conftest import FakeClock, Hire
 
 
 def get_page(api: TestClient, **params: str | int) -> dict[str, Any]:
