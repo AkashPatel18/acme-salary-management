@@ -184,11 +184,14 @@ export default function EmployeeList() {
           at fixed rates{rateDate && ` from ${formatDate(rateDate)}`}.
         </Typography>
       </Box>
-      <Box>
+      <Stack direction="row" spacing={1}>
         <Button variant="contained" component={RouterLink} to="/employees/new" state={{ from: search }}>
           Add employee
         </Button>
-      </Box>
+        <Button variant="outlined" component={RouterLink} to="/employees/import" state={{ from: search }}>
+          Import CSV
+        </Button>
+      </Stack>
       <EmployeeFilters key={timesCleared} reference={reference.data} />
       {/* The space is always there, so that the table does not jump. */}
       <Box sx={{ height: 4 }}>

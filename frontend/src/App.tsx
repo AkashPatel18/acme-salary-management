@@ -14,6 +14,7 @@ import AddEmployee from './AddEmployee'
 import { endSession, ME, useApi } from './api'
 import EmployeeList from './EmployeeList'
 import EmployeePage from './EmployeePage'
+import ImportEmployees from './ImportEmployees'
 import Insights from './Insights'
 import LoginForm from './LoginForm'
 import { NotFound } from './Page'
@@ -82,6 +83,7 @@ export default function App() {
           <Route path="/" element={<EmployeeList />} />
           <Route path="/insights" element={<Insights />} />
           <Route path="/employees/new" element={<AddEmployee />} />
+          <Route path="/employees/import" element={<ImportEmployees />} />
           <Route path="/employees/:id" element={<EmployeePage />} />
           <Route path="*" element={<NotFound />} />
         </Routes>
