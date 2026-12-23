@@ -1,3 +1,4 @@
+from asyncio import Semaphore
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
@@ -6,7 +7,7 @@ from fastapi import APIRouter, Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
-from app.db import build_engine
+from app.db import MAX_CONNECTIONS, build_engine
 from app.frontend import serve_frontend
 from app.routes import auth, health
 from app.routes.dependencies import require_user
@@ -37,6 +38,8 @@ def create_app(
     app.state.engine = engine
     app.state.clock = clock
     app.state.login_limiter = LoginLimiter()
+    app.state.db_slots = Semaphore(MAX_CONNECTIONS)
+    app.state.login_slots = Semaphore(2)  # one password check takes 64 MB
 
     @app.exception_handler(RequestValidationError)
     def invalid_input(_: Request, error: RequestValidationError) -> JSONResponse:

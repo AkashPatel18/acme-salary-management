@@ -1,11 +1,12 @@
 import logging
 from typing import Literal
 
-from fastapi import APIRouter, Request, Response
+from fastapi import APIRouter, Depends, Request, Response
 from pydantic import BaseModel
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.db import ping
+from app.routes.dependencies import db_slot
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -16,7 +17,11 @@ class Health(BaseModel):
     database: Literal["ok", "unavailable"]
 
 
-@router.get("/health", responses={503: {"model": Health}})
+@router.get(
+    "/health",
+    responses={503: {"model": Health}},
+    dependencies=[Depends(db_slot, scope="function")],
+)
 def health(request: Request, response: Response) -> Health:
     try:
         ping(request.app.state.engine)

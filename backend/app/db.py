@@ -1,6 +1,8 @@
 from sqlalchemy import Engine, create_engine, text
 from sqlalchemy.orm import DeclarativeBase
 
+MAX_CONNECTIONS = 15
+
 
 class Base(DeclarativeBase):
     """Parent of every table model. Alembic compares its metadata with the database."""
@@ -14,6 +16,8 @@ def build_engine(database_url: str) -> Engine:
         database_url,
         pool_pre_ping=True,
         hide_parameters=True,
+        pool_size=MAX_CONNECTIONS,
+        max_overflow=0,
         connect_args={"connect_timeout": 3},
     )
 

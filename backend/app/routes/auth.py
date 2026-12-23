@@ -1,9 +1,9 @@
 from typing import Annotated
 
-from fastapi import APIRouter, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, StringConstraints
 
-from app.routes.dependencies import CurrentUser, Db, Now, SessionToken
+from app.routes.dependencies import CurrentUser, Db, Now, SessionToken, login_slot
 from app.services import auth
 
 public_router = APIRouter(prefix="/auth")
@@ -20,7 +20,7 @@ class SignedInUser(BaseModel):
     email: str
 
 
-@public_router.post("/login")
+@public_router.post("/login", dependencies=[Depends(login_slot, scope="function")])
 def login(
     credentials: Credentials, request: Request, response: Response, db: Db, now: Now
 ) -> SignedInUser:
@@ -55,7 +55,6 @@ def me(user: CurrentUser) -> SignedInUser:
 
 
 @router.post("/logout", status_code=204)
-def logout(response: Response, db: Db, token: SessionToken = None) -> None:
-    if token:  # always true here, because the router requires a session
-        auth.log_out(db, token)
+def logout(response: Response, db: Db, token: SessionToken) -> None:
+    auth.log_out(db, token)
     response.delete_cookie("session", httponly=True, secure=True, samesite="strict")
