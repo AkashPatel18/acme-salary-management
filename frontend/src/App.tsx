@@ -16,6 +16,8 @@ function Account({ email }: { email: string }) {
   const api = useApi()
   const queryClient = useQueryClient()
   const logout = useMutation({
+    // A late answer to "who is signed in" must not undo signing out.
+    onMutate: () => queryClient.cancelQueries({ queryKey: ME }),
     mutationFn: () => api('/api/auth/logout', { method: 'POST' }),
     onSuccess: () => endSession(queryClient),
   })
