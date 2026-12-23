@@ -5,6 +5,7 @@ services:
     ports: ["8000:8000"]
     environment:
       DATABASE_URL: postgresql://salary:local-only@db:5432/salary
+      DEMO_PASSWORD: local-only-password # a throwaway for this machine
     depends_on:
       db: { condition: service_healthy }
 

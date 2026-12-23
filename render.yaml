@@ -12,6 +12,8 @@ services:
         fromDatabase:
           name: acme-salary-db
           property: connectionString
+      - key: DEMO_PASSWORD
+        generateValue: true # created once by Render; read it in the dashboard
 
 databases:
   - name: acme-salary-db
