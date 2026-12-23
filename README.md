@@ -14,9 +14,11 @@ From the repository root:
 createdb salary_dev
 createdb salary_test
 cp .env.example .env
-(cd backend && uv sync && uv run alembic upgrade head)
+(cd backend && uv sync && uv run alembic upgrade head && uv run python -m app.seed)
 (cd frontend && npm ci && npm run build)
 ```
+
+The seed adds 10,000 invented employees, the same ones every time. It does nothing if employees already exist.
 
 ## Run
 ```sh
@@ -38,4 +40,4 @@ From the repository root:
 Backend tests use `salary_test` and refuse any database whose name does not end in `_test`.
 
 ## Docker and deployment
-`docker compose up --build` runs the production image with its own database. `render.yaml` describes the Render deployment. The container applies migrations each time it starts, before the app.
+`docker compose up --build` runs the production image with its own database. `render.yaml` describes the Render deployment. Each time the container starts, it applies migrations and runs the seed before the app.
