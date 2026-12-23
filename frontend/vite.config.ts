@@ -7,6 +7,7 @@ export default defineConfig({
     proxy: { '/api': 'http://localhost:8000' },
   },
   test: {
+    include: ['src/**/*.test.{ts,tsx}'], // e2e/ belongs to Playwright
     environment: 'jsdom',
     setupFiles: './src/test-setup.ts',
     unstubGlobals: true,
