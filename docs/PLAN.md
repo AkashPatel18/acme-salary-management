@@ -38,7 +38,7 @@
 - Amounts follow the currency's minor unit (none for JPY). The history shows who made each change.
 - A deactivated employee cannot be given a change.
 
-## [ ] S7 Insights (full)
+## [x] S7 Insights (full)
 - Headcount, and total payroll in USD with the rate date.
 - Minimum, median, average and maximum by country, department and title; local currency within a country, USD across countries.
 - Medians are correct for odd, even and empty groups. Distribution covers one country at a time.
