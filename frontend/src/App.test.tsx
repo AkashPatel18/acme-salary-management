@@ -1,35 +1,116 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { expect, test, vi } from 'vitest'
 import App from './App'
 
-function renderApp(fetchResult: Promise<Response>) {
-  const fetchMock = vi.fn(() => fetchResult)
-  vi.stubGlobal('fetch', fetchMock)
+const EMAIL = 'hr.manager@acme.example'
+const PASSWORD = 'correct-horse-battery'
+
+/** Renders the app against a small stand-in for the API that remembers the session. */
+function renderApp({ signedIn = false, refuseLoginWith = 401 } = {}) {
+  const api = { signedIn }
+
+  async function answer(path: string, init: RequestInit = {}): Promise<Response> {
+    switch (`${init.method ?? 'GET'} ${path}`) {
+      case 'GET /api/health':
+        return Response.json({ status: 'ok', database: 'ok' })
+      case 'GET /api/auth/me':
+        return api.signedIn
+          ? Response.json({ email: EMAIL })
+          : Response.json({ detail: 'Not signed in' }, { status: 401 })
+      case 'POST /api/auth/login': {
+        const isJson = new Headers(init.headers).get('content-type') === 'application/json'
+        const { email, password } = JSON.parse(String(init.body))
+        if (!isJson) return Response.json({ detail: [] }, { status: 422 })
+        api.signedIn = email === EMAIL && password === PASSWORD
+        return api.signedIn
+          ? Response.json({ email: EMAIL })
+          : Response.json({ detail: 'Refused' }, { status: refuseLoginWith })
+      }
+      case 'POST /api/auth/logout':
+        if (!api.signedIn) return Response.json({ detail: 'Not signed in' }, { status: 401 })
+        api.signedIn = false
+        return new Response(null, { status: 204 })
+      default:
+        throw new Error(`Unexpected request: ${init.method} ${path}`)
+    }
+  }
+
+  vi.stubGlobal('fetch', vi.fn(answer))
   render(
     <QueryClientProvider client={new QueryClient()}>
       <App />
     </QueryClientProvider>,
   )
-  return fetchMock
+  return api
 }
 
-test('shows a loading state, then that the system is online', async () => {
-  const fetchMock = renderApp(
-    Promise.resolve(Response.json({ status: 'ok', database: 'ok' })),
-  )
+async function submitLogin(password: string) {
+  fireEvent.change(await screen.findByLabelText(/^Email/), { target: { value: EMAIL } })
+  fireEvent.change(screen.getByLabelText(/^Password/), { target: { value: password } })
+  fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+}
 
-  expect(screen.getByText('Checking system status…')).toBeInTheDocument()
-  expect(await screen.findByText('System online')).toBeInTheDocument()
-  expect(fetchMock).toHaveBeenCalledWith('/api/health')
+async function expectLoginForm() {
+  expect(await screen.findByRole('button', { name: 'Sign in' })).toBeInTheDocument()
+  expect(screen.getByLabelText(/^Email/)).toBeInTheDocument()
+  expect(screen.getByLabelText(/^Password/)).toHaveAttribute('type', 'password')
+  expect(screen.queryByRole('button', { name: 'Sign out' })).not.toBeInTheDocument()
+  expect(screen.queryByText(EMAIL)).not.toBeInTheDocument()
+}
+
+test('a visitor who is not signed in sees the login form', async () => {
+  renderApp()
+
+  await expectLoginForm()
 })
 
-test('shows an error when the health check fails', async () => {
-  renderApp(
-    Promise.resolve(
-      Response.json({ status: 'error', database: 'unavailable' }, { status: 503 }),
-    ),
-  )
+test('signing in replaces the form with the app and shows who is signed in', async () => {
+  renderApp()
 
-  expect(await screen.findByText('System unavailable')).toBeInTheDocument()
+  await submitLogin(PASSWORD)
+
+  expect(await screen.findByRole('button', { name: 'Sign out' })).toBeInTheDocument()
+  expect(screen.getByText(EMAIL)).toBeInTheDocument()
+  expect(screen.queryByLabelText(/^Password/)).not.toBeInTheDocument()
+})
+
+test.each([
+  { status: 401, message: 'Email or password is incorrect.' },
+  { status: 429, message: 'Too many attempts. Try again in a minute.' },
+])('a login refused with $status explains why', async ({ status, message }) => {
+  renderApp({ refuseLoginWith: status })
+
+  await submitLogin('wrong')
+
+  expect(await screen.findByRole('alert')).toHaveTextContent(message)
+  await expectLoginForm()
+})
+
+test('signing out returns to the login form', async () => {
+  const api = renderApp({ signedIn: true })
+
+  fireEvent.click(await screen.findByRole('button', { name: 'Sign out' }))
+
+  await expectLoginForm()
+  expect(api.signedIn).toBe(false)
+})
+
+test.each([
+  {
+    action: 'coming back to the tab',
+    act: () => window.dispatchEvent(new Event('visibilitychange')),
+  },
+  {
+    action: 'signing out',
+    act: () => fireEvent.click(screen.getByRole('button', { name: 'Sign out' })),
+  },
+])('$action after the session has ended returns to the login form', async ({ act }) => {
+  const api = renderApp({ signedIn: true })
+  await screen.findByRole('button', { name: 'Sign out' })
+
+  api.signedIn = false
+  act()
+
+  await expectLoginForm()
 })

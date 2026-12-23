@@ -1,5 +1,6 @@
 import os
 from collections.abc import Iterator
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import psycopg
@@ -9,6 +10,7 @@ from alembic.config import Config
 from fastapi.testclient import TestClient
 from sqlalchemy import Connection, Engine, text
 
+from app import seed
 from app.db import build_engine
 from app.main import create_app
 from app.settings import Settings
@@ -16,6 +18,22 @@ from app.settings import Settings
 TEST_DATABASE_URL = os.environ.get(
     "TEST_DATABASE_URL", "postgresql://localhost:5432/salary_test"
 )
+
+EMAIL = "hr.manager@acme.example"
+PASSWORD = "correct-horse-battery"  # noqa: S105 - exists only in the test database
+
+
+class FakeClock:
+    """Stands in for the app's clock, so that tests can move time without waiting."""
+
+    def __init__(self) -> None:
+        self.now = datetime(2026, 1, 5, 9, 0, tzinfo=UTC)
+
+    def __call__(self) -> datetime:
+        return self.now
+
+    def advance(self, **duration: float) -> None:
+        self.now += timedelta(**duration)
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -73,4 +91,36 @@ def static_dir(tmp_path: Path) -> Path:
 def client(database_url: str, static_dir: Path) -> Iterator[TestClient]:
     settings = Settings(database_url=database_url, static_dir=static_dir)
     with TestClient(create_app(settings)) as test_client:
+        yield test_client
+
+
+@pytest.fixture
+def clock() -> FakeClock:
+    return FakeClock()
+
+
+@pytest.fixture
+def clean_accounts(engine: Engine) -> Iterator[None]:
+    """For tests where the app commits accounts and sessions: remove them afterwards."""
+    yield
+    with engine.begin() as connection:
+        connection.execute(text("DELETE FROM session"))
+        connection.execute(text("DELETE FROM app_user"))
+
+
+@pytest.fixture
+def login_client(
+    engine: Engine,
+    clean_accounts: None,
+    database_url: str,
+    static_dir: Path,
+    clock: FakeClock,
+) -> Iterator[TestClient]:
+    """A browser that is not signed in, a new app, and one account (EMAIL, PASSWORD)."""
+    settings = Settings(database_url=database_url, static_dir=static_dir)
+    app = create_app(settings, clock=clock)
+    with engine.begin() as connection:
+        seed.ensure_demo_user(connection, EMAIL, PASSWORD)
+    # The cookie is Secure, so the client only sends it back over https.
+    with TestClient(app, base_url="https://testserver") as test_client:
         yield test_client

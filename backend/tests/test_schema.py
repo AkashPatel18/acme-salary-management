@@ -18,16 +18,38 @@ INSERT INTO salary_record (employee_id, amount, currency_code, effective_on, rea
 """
 
 
+SALARY_TABLES = {
+    "alembic_version",
+    "currency",
+    "country",
+    "department",
+    "job_title",
+    "employee",
+    "salary_record",
+}
+LOGIN_TABLES = {"app_user", "session"}
+
+
 def test_migrations_build_every_table_from_an_empty_database(engine: Engine) -> None:
-    assert set(inspect(engine).get_table_names()) == {
-        "alembic_version",
-        "currency",
-        "country",
-        "department",
-        "job_title",
-        "employee",
-        "salary_record",
-    }
+    assert set(inspect(engine).get_table_names()) == SALARY_TABLES | LOGIN_TABLES
+
+
+def test_login_tables_are_added_to_a_database_already_in_use(
+    engine: Engine,
+    alembic_config: Config,
+    database_url: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The live database is already at 0001, so changing that migration is no use."""
+    monkeypatch.setenv("DATABASE_URL", database_url)
+
+    command.downgrade(alembic_config, "0001")
+    before = set(inspect(engine).get_table_names())
+    command.upgrade(alembic_config, "head")
+    after = set(inspect(engine).get_table_names())
+
+    assert before == SALARY_TABLES
+    assert after >= SALARY_TABLES | LOGIN_TABLES
 
 
 def test_models_and_migrations_agree(
@@ -88,6 +110,40 @@ def test_the_database_rejects_bad_rows(
         connection.execute(text(statement))
     # Step past the id used above, so only the constraint under test can fail.
     connection.execute(text("SELECT setval('employee_id_seq', 1)"))
+
+    with pytest.raises(IntegrityError) as error:
+        connection.execute(text(bad_statement))
+
+    assert constraint in str(error.value.orig)
+
+
+@pytest.mark.parametrize(
+    ("bad_statement", "constraint"),
+    [
+        (
+            "INSERT INTO app_user (id, email, password_hash)"
+            " VALUES (2, 'one@acme.example', 'x')",
+            "app_user_email_key",
+        ),
+        (
+            "INSERT INTO session (token_hash, user_id, expires_at)"
+            " VALUES ('x', 99, '2026-01-01T00:00:00Z')",
+            "session_user_id_fkey",
+        ),
+        ("UPDATE salary_record SET created_by = 99", "salary_record_created_by_fkey"),
+    ],
+)
+def test_the_database_rejects_bad_account_references(
+    connection: Connection, bad_statement: str, constraint: str
+) -> None:
+    for statement in filter(str.strip, VALID_ROWS.split(";")):
+        connection.execute(text(statement))
+    connection.execute(
+        text(
+            "INSERT INTO app_user (id, email, password_hash)"
+            " VALUES (1, 'one@acme.example', 'x')"
+        )
+    )
 
     with pytest.raises(IntegrityError) as error:
         connection.execute(text(bad_statement))
