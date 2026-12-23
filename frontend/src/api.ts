@@ -19,7 +19,7 @@ export function endSession(queryClient: QueryClient) {
   queryClient.removeQueries({ predicate: (query) => query.queryKey[0] !== ME[0] })
 }
 
-/** Every request except the health check goes through this, so a 401 is handled once. */
+/** Every request goes through this, so a 401 is handled once. */
 export function useApi() {
   const queryClient = useQueryClient()
 

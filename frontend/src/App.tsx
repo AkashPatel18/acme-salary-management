@@ -8,9 +8,10 @@ import {
   Typography,
 } from '@mui/material'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { BrowserRouter } from 'react-router'
 import { endSession, ME, useApi } from './api'
+import EmployeeList from './EmployeeList'
 import LoginForm from './LoginForm'
-import SystemStatus from './SystemStatus'
 
 function Account({ email }: { email: string }) {
   const api = useApi()
@@ -46,7 +47,13 @@ export default function App() {
   })
 
   function content() {
-    if (me.data) return <SystemStatus />
+    if (me.data) {
+      return (
+        <BrowserRouter>
+          <EmployeeList />
+        </BrowserRouter>
+      )
+    }
     if (me.data === null) return <LoginForm />
     if (me.isError) {
       return <Alert severity="error">The server could not be reached. Reload to try again.</Alert>
