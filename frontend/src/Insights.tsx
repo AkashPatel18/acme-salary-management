@@ -69,7 +69,11 @@ const TABLE = {
 }
 
 /** Loads one section with the filters in the address, and with choices of its own. */
-function useInsight<T>(name: string, own: Record<string, string> = {}, enabled = true, page = '') {
+function useInsight<T>(
+  name: string,
+  own: Record<string, string> = {},
+  { enabled = true, page = '' } = {},
+) {
   const api = useApi()
   const [searchParams] = useSearchParams()
   // Not the whole address: the next page of outliers must not load the totals again.
@@ -85,7 +89,7 @@ function useInsight<T>(name: string, own: Record<string, string> = {}, enabled =
     queryFn: () => api<T>(`/api/insights/${name}?${params}`),
     // Only the next page may show the last answer while it loads. After any other choice,
     // the old figures would stand under a filter that they do not belong to.
-    placeholderData: (last: T | undefined, lastQuery) =>
+    placeholderData: (last, lastQuery) =>
       lastQuery?.queryKey[2] === choices ? last : undefined,
     retry: false,
     networkMode: 'always', // offline, fail at once instead of waiting without a word
@@ -279,7 +283,7 @@ function PayBreakdown() {
 function PayDistribution() {
   const [searchParams] = useSearchParams()
   const country = searchParams.get('country')
-  const insight = useInsight<Distribution>('distribution', {}, !!country)
+  const insight = useInsight<Distribution>('distribution', {}, { enabled: !!country })
 
   function bars({ bands }: Distribution) {
     if (bands.length === 0) return <Typography>No employees match.</Typography>
@@ -343,7 +347,9 @@ function Outliers() {
   const [searchParams] = useSearchParams()
   const { search } = useLocation()
   const pay = searchParams.get('pay')
-  const insight = useInsight<PageOf<Outlier>>('outliers', pay ? { pay } : {}, true, searchParams.get('page') ?? '1')
+  const insight = useInsight<PageOf<Outlier>>('outliers', pay ? { pay } : {}, {
+    page: searchParams.get('page') ?? '1',
+  })
 
   function table(outliers: PageOf<Outlier>) {
     if (outliers.total === 0) return <Typography>No outliers to show.</Typography>
