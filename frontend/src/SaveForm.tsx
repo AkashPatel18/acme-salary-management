@@ -64,8 +64,9 @@ export default function SaveForm<Saved extends { id: number } = EmployeeDetails>
     onSuccess: async (saved) => {
       // Only an employee has a code. A salary record must not be stored as an employee.
       if ('code' in saved) queryClient.setQueryData(employeeKey(saved.id), saved)
-      // Forgets every list, and loads again the one on screen if the user has gone back.
+      // Forgets every list and insight, and loads again the one on screen if the user has gone back.
       queryClient.resetQueries({ queryKey: ['employees'] })
+      queryClient.resetQueries({ queryKey: ['insights'] })
       await refreshEmployees()
     },
     onError: (error) => {
