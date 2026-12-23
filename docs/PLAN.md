@@ -22,7 +22,7 @@
 - A test covers every endpoint: no session gives 401, except health and login.
 - The page shows the login form until signed in, and returns to it when the session ends.
 
-## [ ] S4 Employee list (light)
+## [x] S4 Employee list (light)
 - Search by name or code; filters combine; sorting is stable across pages.
 - Shows current salary in local currency, using a fixed number of queries per page.
 - Loading, empty and error states; filters survive a page refresh.
