@@ -22,9 +22,11 @@ Status: approved before any code was written.
 | 16 | Employee codes are stored in upper case and are unique in the database | Two people adding the same code at once cannot both succeed | Codes are limited to plain letters, digits and symbols |
 | 17 | A salary stops at the leaving date | A raise planned for later must not appear to happen | The planned raise stays visible in the history |
 | 18 | Deactivation cannot be undone in the app, and needs a start date that has passed | Rehiring and withdrawn offers need ACME's own rules | A mistake needs a database correction |
-| 19 | Hire dates can be at most one year ahead | They cannot be edited, so a typing mistake such as 2062 would stay | Earlier planning is not possible |
+| 19 | Hire dates and salary changes can be at most one year ahead | They cannot be edited, so a typing mistake such as 2062 would stay | Earlier planning is not possible |
 | 20 | A leaving date is accepted once that day has begun anywhere on Earth; salaries follow the UTC date | Today's date would otherwise be refused in India until 05:30 | A new salary can appear a few hours after local midnight |
 | 21 | Salaries with too many decimals are refused, not rounded | The app must not change what someone typed | The user has to correct it |
+| 22 | A salary change locks the employee until it is saved | It cannot slip past a deactivation, and two changes at once are saved in a clear order | Changes for one person wait for each other, for milliseconds |
+| 23 | Append-only is enforced by the app and its tests, not by the database | The app is the only writer, and it connects as the owner of the tables | Someone with direct database access could still edit history. Add a restricted database user before real use |
 
 ## Performance
 10,000 employees is small for PostgreSQL. The real risks are one query per row, sending every row to the browser, and working out current salaries inefficiently. Plan: paginate, aggregate in SQL, and add the index described in `ARCHITECTURE.md`. Text search starts as a simple `ILIKE`; an extra index is added only if measurements call for it.

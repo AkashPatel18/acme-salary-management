@@ -38,6 +38,16 @@ erDiagram
 
 **Current salary:** the record with the latest `effective_on` that is not after today, or not after the leaving date for someone who has left. If two share a date, the one entered last wins. An index on `(employee_id, effective_on DESC, id DESC)` supports this.
 
+**Salary history:** each record gets the first status that fits:
+
+| Status | Meaning |
+|---|---|
+| `replaced` | A later entry has the same date |
+| `not_applied` | It starts after the person's leaving date |
+| `planned` | It starts after today |
+| `current` | It is the current salary, or the last one for someone who has left |
+| `past` | It was in force before |
+
 ## API
 All paths start with `/api`. Everything except health and login needs a session.
 
