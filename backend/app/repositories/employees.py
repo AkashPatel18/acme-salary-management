@@ -241,6 +241,8 @@ def lock_employee(
     # Without FOR UPDATE, this would not wait for a deactivation in progress, and would
     # read the employee as still active. Adding the record does not wait either: its
     # foreign key takes only a KEY SHARE lock, which such an update does not block.
+    # Two changes for one person also queue here, which FOR SHARE would let through
+    # together. The second then sees the first, so its answer has the right status.
     return connection.execute(
         select(
             Employee.hired_on,
