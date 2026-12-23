@@ -19,6 +19,7 @@ from sqlalchemy import (
 from sqlalchemy.dialects import postgresql
 
 from app.models import (
+    AppUser,
     Country,
     Currency,
     Department,
@@ -103,13 +104,14 @@ def _current_salary(today: date) -> FromClause:
     # LATERAL runs this once per employee, and the index makes it a single lookup.
     last_day = func.least(today, Employee.deactivated_on)  # LEAST ignores NULL
     return (
-        select(SalaryRecord.amount, SalaryRecord.currency_code)
+        select(SalaryRecord.id, SalaryRecord.amount, SalaryRecord.currency_code)
         .where(
             SalaryRecord.employee_id == Employee.id,
             SalaryRecord.effective_on <= last_day,
         )
         .order_by(SalaryRecord.effective_on.desc(), SalaryRecord.id.desc())
         .limit(1)
+        .correlate(Employee)  # and not SalaryRecord, which find_salaries also selects
         .lateral("salary")
     )
 
@@ -205,8 +207,59 @@ def add_employee(connection: Connection, values: dict[str, Any]) -> int | None:
     )
 
 
-def add_salary(connection: Connection, values: dict[str, Any]) -> None:
-    connection.execute(insert(SalaryRecord).values(values))
+def find_salaries(
+    connection: Connection, employee_id: int, today: date
+) -> Sequence[Row[*tuple[Any, ...]]]:
+    """All of one employee's salary records, newest first."""
+    current = _current_salary(today)
+    return connection.execute(
+        select(
+            SalaryRecord.id,
+            SalaryRecord.amount,
+            SalaryRecord.currency_code,
+            Currency.minor_units,
+            SalaryRecord.effective_on,
+            SalaryRecord.reason,
+            AppUser.email.label("created_by"),
+            SalaryRecord.created_at,
+            Employee.deactivated_on,
+            (SalaryRecord.id == current.c.id).label("is_current"),
+        )
+        .join(Employee, Employee.id == SalaryRecord.employee_id)
+        .join(Currency, Currency.code == SalaryRecord.currency_code)
+        .outerjoin(AppUser, AppUser.id == SalaryRecord.created_by)
+        .outerjoin(current, true())
+        .where(Employee.id == employee_id)
+        .order_by(SalaryRecord.effective_on.desc(), SalaryRecord.id.desc())
+    ).all()
+
+
+def lock_employee(
+    connection: Connection, employee_id: int
+) -> Row[date, date | None, str, int] | None:
+    """What a salary change is checked against, locked until the transaction ends."""
+    # Without FOR UPDATE, this would not wait for a deactivation in progress, and would
+    # read the employee as still active. Adding the record does not wait either: its
+    # foreign key takes only a KEY SHARE lock, which such an update does not block.
+    return connection.execute(
+        select(
+            Employee.hired_on,
+            Employee.deactivated_on,
+            Currency.code.label("currency_code"),
+            Currency.minor_units,
+        )
+        .join(Country, Country.code == Employee.country_code)
+        .join(Currency, Currency.code == Country.currency_code)
+        .where(Employee.id == employee_id)
+        .with_for_update(of=Employee)
+    ).one_or_none()
+
+
+def add_salary(connection: Connection, values: dict[str, Any]) -> int:
+    """The new id."""
+    return connection.execute(
+        insert(SalaryRecord).values(values).returning(SalaryRecord.id)
+    ).scalar_one()
 
 
 def update_employee(

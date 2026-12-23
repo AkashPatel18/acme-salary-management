@@ -10,8 +10,9 @@ from pydantic_core import PydanticCustomError
 from app.repositories import employees as repository
 from app.repositories.employees import Filters, Sort, Status
 from app.routes.dependencies import CurrentUser, Db, Now
-from app.services import employees
+from app.services import employees, salaries
 from app.services.employees import EmployeeDetails, EmployeePage
+from app.services.salaries import SalaryEntry
 
 router = APIRouter()
 
@@ -60,6 +61,14 @@ class Deactivation(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     deactivated_on: Day
+
+
+class NewSalary(BaseModel):
+    model_config = ConfigDict(extra="forbid")  # the currency follows from the country
+
+    amount: str  # a number in JSON would pass through a float
+    effective_on: Day
+    reason: str
 
 
 class Row(BaseModel):
@@ -148,3 +157,17 @@ def deactivate_employee(
     employee_id: Id, body: Deactivation, db: Db, now: Now
 ) -> EmployeeDetails:
     return employees.deactivate_employee(db, employee_id, body.deactivated_on, now)
+
+
+@router.get("/employees/{employee_id}/salaries")
+def list_salaries(employee_id: Id, db: Db, now: Now) -> dict[str, list[SalaryEntry]]:
+    return {"items": salaries.list_salaries(db, employee_id, now.date())}
+
+
+@router.post("/employees/{employee_id}/salaries", status_code=201)
+def add_salary(
+    employee_id: Id, new: NewSalary, db: Db, now: Now, user: CurrentUser
+) -> SalaryEntry:
+    return salaries.add_salary(
+        db, employee_id, **new.model_dump(), created_by=user.id, today=now.date()
+    )
