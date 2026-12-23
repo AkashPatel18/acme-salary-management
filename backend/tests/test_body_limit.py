@@ -35,8 +35,8 @@ def test_a_body_over_the_limit_is_413_without_a_session(
 def test_the_largest_file_the_import_accepts_fits_however_it_is_written(
     api: TestClient,
 ) -> None:
-    # JSON can write one character as six bytes, such as \u0001.
-    body = b'{"csv": "' + rb"\u0001" * 300_000 + b'"}'
+    # JSON can write one character as six bytes, such as \u000a, a line break.
+    body = b'{"csv": "' + rb"\u000a" * 300_000 + b'"}'
 
     response = api.post(
         "/api/employees/import/preview",
@@ -44,5 +44,5 @@ def test_the_largest_file_the_import_accepts_fits_however_it_is_written(
         headers={"content-type": "application/json"},
     )
 
-    assert response.status_code == 422  # it was read, and has no known column
-    assert "column" in response.json()["detail"][0]["msg"]
+    assert response.status_code == 422
+    assert response.json()["detail"][0]["msg"] == "The file is empty"  # so it was read
