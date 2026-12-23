@@ -1,18 +1,68 @@
-import { AppBar, Container, Toolbar, Typography } from '@mui/material'
+import {
+  Alert,
+  AppBar,
+  Button,
+  CircularProgress,
+  Container,
+  Toolbar,
+  Typography,
+} from '@mui/material'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { endSession, ME, useApi } from './api'
+import LoginForm from './LoginForm'
 import SystemStatus from './SystemStatus'
 
+function Account({ email }: { email: string }) {
+  const api = useApi()
+  const queryClient = useQueryClient()
+  const logout = useMutation({
+    mutationFn: () => api('/api/auth/logout', { method: 'POST' }),
+    onSuccess: () => endSession(queryClient),
+  })
+
+  return (
+    <>
+      {logout.isError && (
+        <Typography role="alert">Could not sign out. Try again.</Typography>
+      )}
+      <Typography>{email}</Typography>
+      <Button color="inherit" onClick={() => logout.mutate()}>
+        Sign out
+      </Button>
+    </>
+  )
+}
+
 export default function App() {
+  const api = useApi()
+  // Checked again whenever the user comes back to the tab.
+  const me = useQuery({
+    queryKey: ME,
+    queryFn: () => api<{ email: string } | null>('/api/auth/me'),
+    retry: false,
+  })
+
+  function content() {
+    if (me.data) return <SystemStatus />
+    if (me.data === null) return <LoginForm />
+    if (me.isError) {
+      return <Alert severity="error">The server could not be reached. Reload to try again.</Alert>
+    }
+    return <CircularProgress aria-label="Loading" />
+  }
+
   return (
     <>
       <AppBar position="static">
-        <Toolbar>
-          <Typography variant="h6" component="h1">
+        <Toolbar sx={{ gap: 2 }}>
+          <Typography variant="h6" component="h1" sx={{ flexGrow: 1 }}>
             ACME Salary Management
           </Typography>
+          {me.data && <Account email={me.data.email} />}
         </Toolbar>
       </AppBar>
       <Container component="main" sx={{ py: 4 }}>
-        <SystemStatus />
+        {content()}
       </Container>
     </>
   )
