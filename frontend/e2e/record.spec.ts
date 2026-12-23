@@ -51,6 +51,12 @@ test('the HR Manager adds, edits, pays and deactivates someone, then finds them'
   await expect(page.getByRole('heading', { name: 'Robin Sample' })).toBeFocused()
 
   const dialog = page.getByRole('dialog')
+  /** The right edge of every status, which must be in view without scrolling sideways. */
+  const statusEdges = () =>
+    page
+      .getByRole('table', { name: 'Salary history' })
+      .locator('td:nth-child(3)')
+      .evaluateAll((cells) => cells.map((cell) => cell.getBoundingClientRect().right))
   const entry = (reason: string) => page.getByRole('row').filter({ hasText: reason })
   async function changeSalary(amount: string, date: string, reason: string) {
     await page.getByRole('button', { name: 'Change salary' }).click()
@@ -78,6 +84,7 @@ test('the HR Manager adds, edits, pays and deactivates someone, then finds them'
   await expect(entry('Yearly raise')).toContainText(/JPY\s6,000,000/)
   await expect(entry('Yearly raise')).toContainText('Corrected by a later entry')
   expect(await pageWidth()).toBe(360)
+  expect(Math.max(...(await statusEdges()))).toBeLessThanOrEqual(360)
 
   await page.getByRole('link', { name: 'Back to employees' }).click()
   await expect(page.getByLabel('Status')).toHaveValue('inactive')
@@ -93,6 +100,7 @@ test('the HR Manager adds, edits, pays and deactivates someone, then finds them'
   await expect(page.getByRole('heading', { name: 'Robin Sample' })).toBeFocused()
   await expect(page.getByRole('button', { name: 'Change salary' })).toBeHidden()
   await expect(entry('Promotion')).toContainText('Not applied, starts after the leaving date')
+  expect(Math.max(...(await statusEdges()))).toBeLessThanOrEqual(360)
 
   await page.getByRole('link', { name: 'Back to employees' }).click()
   await expect(page.getByLabel('Status')).toHaveValue('all')

@@ -77,10 +77,15 @@ test('the history says who entered each salary and what became of it', async () 
 test('someone who has left keeps their history but cannot be given a change', async () => {
   open('/employees/1', {
     'GET /api/employees/1': () => Response.json({ ...ANA, deactivated_on: '2025-06-30' }),
-    [HISTORY]: () => historyOf(record('95000.00', '2025-07-01', 'not_applied')),
+    [HISTORY]: () =>
+      historyOf(
+        record('95000.00', '2025-07-01', 'not_applied'),
+        record('85000.00', '2025-01-01', 'current'),
+      ),
   })
 
   expect(await table()).toHaveTextContent(/95,000\.00.*not applied/i)
+  expect(await table()).toHaveTextContent(/85,000\.00.*Last salary/) // and not "Current"
   expect(screen.queryByRole('button', { name: 'Change salary' })).not.toBeInTheDocument()
 })
 
@@ -98,6 +103,8 @@ test('a history that fails to load can be tried again, beside the employee', asy
   answer = () => historyOf(record('85000.00', '2025-01-01', 'current'))
   click('Try again')
 
+  // The button is about to go, and would take the keyboard focus with it.
+  expect(screen.getByRole('heading', { name: 'Salary history' })).toHaveFocus()
   expect(await table()).toHaveTextContent('85,000.00')
   expect(screen.queryByRole('alert')).not.toBeInTheDocument()
 })
@@ -133,6 +140,7 @@ test('a change sends what was typed, and every place shows the new salary', asyn
   expect(screen.getByLabelText(/^New salary \(EUR\)/)).toBeInTheDocument()
   const form = screen.queryByRole('dialog') ?? screen.getByRole('main')
   expect(form).toHaveTextContent(/current salary.*EUR\s85,000\.00/i)
+  expect(field('Start date')).toHaveAccessibleDescription(/UTC/)
 
   click('Save change')
 
@@ -214,4 +222,99 @@ test('while a change is being saved it cannot be sent twice or cancelled', async
 
   click('Cancel') // now it works
   await vi.waitFor(() => expect(screen.queryByLabelText(/^New salary/)).not.toBeInTheDocument())
+})
+
+test('a list opened with Back while a change is being saved shows the new salary', async () => {
+  let salary = { amount: '85000.00', currency: 'EUR' }
+  const save = hold(() => {
+    salary = { amount: '90000.10', currency: 'EUR' }
+    return Response.json(record('90000.10', '2026-01-05', 'current'), { status: 201 })
+  })
+  open('/', {
+    'GET /api/employees': () => pageOf([person('Ana Lang', { salary })]),
+    [CHANGE]: save.answer,
+  })
+  fireEvent.click(await screen.findByRole('link', { name: 'Ana Lang' }))
+  await openForm()
+  click('Save change')
+
+  act(() => window.history.back())
+  await screen.findByRole('heading', { name: 'Employees' })
+  await wait(20) // the list has now been loaded again, too early
+  expect(screen.getByText(/85,000\.00/)).toBeInTheDocument()
+  save.release()
+
+  expect(await screen.findByText(/90,000\.10/)).toBeInTheDocument()
+  expect(screen.queryByText(/85,000\.00/)).not.toBeInTheDocument()
+})
+
+test('a saved change whose new details fail to load warns that they may be old', async () => {
+  let ana: () => Response = () => Response.json(ANA)
+  open('/employees/1', {
+    'GET /api/employees/1': () => ana(),
+    [CHANGE]: () => {
+      ana = () => new Response('{}', { status: 500 })
+      return Response.json(record('90000.10', '2026-01-05', 'current'), { status: 201 })
+    },
+  })
+  await openForm()
+  click('Save change')
+
+  expect(await screen.findByText('Salary change saved.')).toBeInTheDocument()
+  expect(screen.getByRole('alert')).toHaveTextContent('may be out of date')
+
+  ana = () => Response.json({ ...ANA, salary: { amount: '90000.10', currency: 'EUR' } })
+  click('Try again')
+
+  expect(screen.getByRole('heading', { name: 'Ana Lang' })).toHaveFocus()
+  expect(await screen.findByText(/90,000\.10/)).toBeInTheDocument()
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+})
+
+test('details that fail to load again do not close an open form', async () => {
+  let ana = () => Response.json(ANA)
+  open('/employees/1', { 'GET /api/employees/1': () => ana() })
+  await openForm()
+
+  ana = () => new Response('{}', { status: 500 })
+  fireEvent(window, new Event('visibilitychange')) // coming back to the tab loads it again
+
+  expect(await screen.findByText(/may be out of date/)).toBeInTheDocument()
+  expectTypedValuesKept()
+})
+
+test('a change refused because the person has left also updates the page behind it', async () => {
+  let ana: object = ANA
+  open('/employees/1', {
+    'GET /api/employees/1': () => Response.json(ana),
+    [CHANGE]: () => {
+      ana = { ...ANA, deactivated_on: '2025-06-30' }
+      return Response.json({ detail: 'This person has already left' }, { status: 409 })
+    },
+  })
+  await openForm()
+  click('Save change')
+
+  expect(await screen.findByText('30 Jun 2025')).toBeInTheDocument()
+  expect(field('Start date')).toHaveAccessibleDescription('This person has already left')
+  expectTypedValuesKept()
+
+  click('Cancel')
+
+  expect(await screen.findByRole('heading', { name: 'Ana Lang' })).toHaveFocus()
+  expect(screen.queryByRole('button', { name: 'Change salary' })).not.toBeInTheDocument()
+})
+
+test('Escape returns to the button, also after an earlier change', async () => {
+  open('/employees/1', {
+    [CHANGE]: () => Response.json(record('90000.10', '2026-01-05', 'current'), { status: 201 }),
+  })
+  await openForm()
+  click('Save change')
+  await screen.findByText('Salary change saved.')
+
+  click('Change salary')
+  fireEvent.keyDown(await screen.findByRole('dialog'), { key: 'Escape' })
+
+  expect(await screen.findByRole('button', { name: 'Change salary' })).toHaveFocus()
 })

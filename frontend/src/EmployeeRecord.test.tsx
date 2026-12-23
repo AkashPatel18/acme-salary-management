@@ -377,3 +377,38 @@ test('an edit cannot be cancelled while it is being saved', async () => {
   release()
   expect(await screen.findByRole('alert')).toHaveTextContent('could not be saved')
 })
+
+test('a list still loading when an edit is saved does not end up with the old name', async () => {
+  let name = 'Ana Lang'
+  let release = () => {}
+  const held = new Promise<void>((resolve) => (release = resolve))
+  let releaseList = () => {}
+  let listHeld = Promise.resolve()
+  open('/', {
+    'GET /api/employees': async () => {
+      const answer = pageOf([person(name)]) // what the server knew when it was asked
+      await listHeld
+      return answer
+    },
+    'PATCH /api/employees/1': async () => {
+      await held
+      name = 'Ana Koh'
+      return Response.json({ ...ANA, name })
+    },
+  })
+  fireEvent.click(await screen.findByRole('link', { name: 'Ana Lang' }))
+  await screen.findByRole('heading', { name: 'Ana Lang' })
+  click('Edit')
+  await screen.findByRole('button', { name: 'Save' })
+  click('Save')
+  listHeld = new Promise<void>((resolve) => (releaseList = resolve))
+  fireEvent.click(screen.getByRole('link', { name: 'Back to employees' }))
+  await screen.findByRole('heading', { name: 'Employees' })
+
+  release()
+  await act(() => new Promise((resolve) => setTimeout(resolve, 20)))
+  releaseList()
+
+  expect(await screen.findByRole('link', { name: 'Ana Koh' })).toBeInTheDocument()
+  expect(screen.queryByText('Ana Lang')).not.toBeInTheDocument()
+})
