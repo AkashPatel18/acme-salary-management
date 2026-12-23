@@ -31,6 +31,9 @@ CURRENT_PAY = text("""
 def seeded(engine: Engine) -> Iterator[Connection]:
     with engine.connect() as connection:
         seed(connection)
+        # If PostgreSQL measured the tables while they were empty, it would plan for
+        # empty tables, and the checks below would take minutes instead of milliseconds.
+        connection.execute(text("ANALYZE"))
         yield connection
 
 
