@@ -37,7 +37,7 @@ interface InvalidRow {
   errors: Record<string, string> // by column, or under "row" for the row as a whole
 }
 
-const LARGEST = 1_000_000 // bytes
+const LARGEST = 300_000 // bytes
 const SHOWN = 25
 const TEMPLATE = [
   'code,name,country,department,title,hired_on,salary',
@@ -58,7 +58,7 @@ class FileProblem extends Error {}
 
 async function readText(file: File) {
   if (file.size > LARGEST) {
-    throw new FileProblem('This file is larger than 1 MB. Split it into smaller files.')
+    throw new FileProblem('This file is larger than 300 KB. Split it into smaller files.')
   }
   const bytes = await file.arrayBuffer()
   try {
