@@ -18,14 +18,14 @@ cp .env.example .env
 (cd frontend && npm ci && npm run build)
 ```
 
-The seed adds 10,000 invented employees, the same ones every time. It does nothing if employees already exist.
+The seed adds 10,000 invented employees, the same ones every time. It skips them if employees already exist. It also creates the account you sign in with, using `DEMO_PASSWORD` from `.env`; if the account exists, its password stays as it is.
 
 ## Run
 ```sh
 (cd backend && uv run uvicorn app.main:create_app --factory --port 8000)
 ```
 
-Open http://localhost:8000.
+Open http://localhost:8000 and sign in as `hr.manager@acme.example` with the `DEMO_PASSWORD` from your `.env`. Use Chrome or Firefox: the session cookie is Secure, and Safari may not accept it over plain `http://localhost`.
 
 To work on the frontend with live reload, keep that running, run `npm run dev` in `frontend/`, and open http://localhost:5173.
 
@@ -40,4 +40,4 @@ From the repository root:
 Backend tests use `salary_test` and refuse any database whose name does not end in `_test`.
 
 ## Docker and deployment
-`docker compose up --build` runs the production image with its own database. `render.yaml` describes the Render deployment. Each time the container starts, it applies migrations and runs the seed before the app.
+`docker compose up --build` runs the production image with its own database; its `DEMO_PASSWORD` is in `docker-compose.yml`. On Render the password is generated: find it under the service's environment variables. `render.yaml` describes the Render deployment. Each time the container starts, it applies migrations and runs the seed before the app.
