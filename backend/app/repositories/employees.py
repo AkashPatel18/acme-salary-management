@@ -70,7 +70,7 @@ def list_currencies(connection: Connection) -> Sequence[Row[str, int, Decimal, d
     ).all()
 
 
-def _conditions(filters: Filters) -> list[Any]:
+def conditions_for(filters: Filters) -> list[Any]:
     conditions: list[Any] = []
     if filters.q:
         # autoescape makes %, _ and the escape character match only themselves.
@@ -93,11 +93,11 @@ def _conditions(filters: Filters) -> list[Any]:
 
 def count_employees(connection: Connection, filters: Filters) -> int:
     return connection.execute(
-        select(func.count()).select_from(Employee).where(*_conditions(filters))
+        select(func.count()).select_from(Employee).where(*conditions_for(filters))
     ).scalar_one()
 
 
-def _current_salary(today: date) -> FromClause:
+def current_salary(today: date) -> FromClause:
     """The only definition of current salary: the latest that has started. For someone
     who has left, that is on their last day, so a raise planned for later never counts.
     """
@@ -150,7 +150,7 @@ def find_employees(
     today: date,
 ) -> Sequence[Row[*tuple[Any, ...]]]:
     """One page of employees, each with the salary in force today, if there is one."""
-    salary = _current_salary(today)
+    salary = current_salary(today)
     column: Any = {
         "name": Employee.full_name,
         "code": Employee.employee_code,
@@ -163,7 +163,7 @@ def find_employees(
     order = (direction.nulls_last(), Employee.id)
 
     # First choose who is on the page. Only sorting by salary needs everyone's salary.
-    page = select(Employee.id).where(*_conditions(filters))
+    page = select(Employee.id).where(*conditions_for(filters))
     if sort in ("salary", "-salary"):
         page = page.outerjoin(salary, true()).outerjoin(
             Currency, Currency.code == salary.c.currency_code
@@ -179,7 +179,7 @@ def find_employee(
     connection: Connection, employee_id: int, today: date
 ) -> Row[*tuple[Any, ...]] | None:
     return connection.execute(
-        _select_employees(_current_salary(today)).where(Employee.id == employee_id)
+        _select_employees(current_salary(today)).where(Employee.id == employee_id)
     ).one_or_none()
 
 
@@ -211,7 +211,7 @@ def find_salaries(
     connection: Connection, employee_id: int, today: date
 ) -> Sequence[Row[*tuple[Any, ...]]]:
     """All of one employee's salary records, newest first."""
-    current = _current_salary(today)
+    current = current_salary(today)
     return connection.execute(
         select(
             SalaryRecord.id,

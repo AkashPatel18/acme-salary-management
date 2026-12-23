@@ -20,6 +20,8 @@ router = APIRouter()
 # Matching very long text is slow enough to hold up other requests.
 Text = Annotated[str, Query(max_length=100, pattern="^[^\x00\ufffd]*$")]
 Id = Annotated[int, Field(ge=1, le=2**31 - 1)]  # the range of a PostgreSQL integer
+PageNumber = Annotated[int, Query(ge=1, le=1_000_000)]
+PageSize = Annotated[int, Query(ge=1, le=100)]
 
 
 BodyId = Annotated[Id, Field(strict=True)]  # a number in JSON, not "1" or true
@@ -122,8 +124,8 @@ def list_employees(
     title: Id | None = None,
     status: Status = "active",
     sort: Sort = "name",
-    page: Annotated[int, Query(ge=1, le=1_000_000)] = 1,
-    page_size: Annotated[int, Query(ge=1, le=100)] = 25,
+    page: PageNumber = 1,
+    page_size: PageSize = 25,
 ) -> EmployeePage:
     filters = Filters(q, country, department, title, status)
     return employees.list_employees(db, filters, sort, page, page_size, now.date())
