@@ -4,13 +4,12 @@ from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, FastAPI, Request, Response
-from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
 
 from app.db import MAX_CONNECTIONS, build_engine
 from app.frontend import serve_frontend
 from app.routes import auth, employees, health
 from app.routes.dependencies import require_user
+from app.routes.errors import handle_errors
 from app.services.login_limiter import LoginLimiter
 from app.settings import Settings
 
@@ -50,11 +49,7 @@ def create_app(
             response.headers["cache-control"] = "no-store"
         return response
 
-    @app.exception_handler(RequestValidationError)
-    def invalid_input(_: Request, error: RequestValidationError) -> JSONResponse:
-        """FastAPI's own 422 repeats the input, which can be a password or a salary."""
-        safe = [{key: e[key] for key in ("type", "loc", "msg")} for e in error.errors()]
-        return JSONResponse({"detail": safe}, status_code=422)
+    handle_errors(app)
 
     # Only these two are public. Add every other router to `private`.
     app.include_router(health.router, prefix="/api")
