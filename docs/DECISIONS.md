@@ -27,7 +27,11 @@ Status: approved before any code was written.
 | 21 | Salaries with too many decimals are refused, not rounded | The app must not change what someone typed | The user has to correct it |
 | 22 | A salary change locks the employee until it is saved | It cannot slip past a deactivation, and two changes at once are saved in a clear order | Changes for one person wait for each other, for milliseconds |
 | 23 | Append-only is enforced by the app and its tests, not by the database | The app is the only writer, and it connects as the owner of the tables | Someone with direct database access could still edit history. Add a restricted database user before real use |
-| 24 | The median does not use PostgreSQL's `percentile_cont` | It returns a floating-point number, which can be wrong by a cent on large amounts | Slightly longer SQL |
+| 24 | The median does not use PostgreSQL's `percentile_cont` | It returns a floating-point number, which can be wrong by a cent on large amounts | Slightly longer SQL: `percentile_disc` from the lowest and from the highest gives the two middle salaries, and their average is exact |
+| 25 | Insight filters choose which outliers are listed, not who they are compared with | A person's position against their peers must not change with a filter | The median beside an outlier can differ from the one in the filtered breakdown |
+| 26 | Distribution bands are 1, 2 or 5 times a power of ten wide: the narrowest that needs at most 20 bands | Round edges in every currency, with no settings | Two countries can have different band widths |
+| 27 | Insights hide the old figures while a new filter loads, and show an error when offline | A total under the wrong country is worse than a short wait | Sections are briefly empty |
+| 28 | Pay range and band counts are two queries | Simple SQL | If a salary is saved in the milliseconds between them, the chart can miss that person until it is reloaded |
 
 ## Performance
 10,000 employees is small for PostgreSQL. The real risks are one query per row, sending every row to the browser, and working out current salaries inefficiently. Plan: paginate, aggregate in SQL, and add the index described in `ARCHITECTURE.md`. Text search starts as a simple `ILIKE`; an extra index is added only if measurements call for it.
@@ -41,5 +45,12 @@ No extra index was needed. Measured on a laptop with 10,000 employees, 20 reques
 | Search with every filter | 8 ms | 10 ms |
 | Last page | 30 ms | 37 ms |
 | Sorted by salary | 15 ms | 23 ms |
+| Insights: totals | 12 ms | 25 ms |
+| Insights: breakdown by country | 22 ms | 25 ms |
+| Insights: breakdown by title | 20 ms | 30 ms |
+| Insights: distribution in India | 13 ms | 17 ms |
+| Insights: outliers | 54 ms | 70 ms |
+
+Outliers are slowest because each request works out the median of every title in every country. That is fast enough for one HR team, so nothing is cached and the figures are always current.
 
 Search text is limited to 100 characters, because matching a very long text took seconds.

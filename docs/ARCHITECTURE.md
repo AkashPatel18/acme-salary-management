@@ -64,10 +64,10 @@ All paths start with `/api`. Everything except health and login needs a session.
 | `POST /employees/{id}/deactivate` | Signed in | Mark as having left; the record is kept |
 | `GET /employees/{id}/salaries` | Signed in | History, including future changes |
 | `POST /employees/{id}/salaries` | Signed in | Record a change |
-| `GET /insights/summary` | Signed in | Headcount and total payroll in USD, with rate date |
-| `GET /insights/breakdown` | Signed in | Pay statistics by country, department or title |
-| `GET /insights/distribution` | Signed in | Salary bands within one country |
-| `GET /insights/outliers` | Signed in | People far from the median for their title and country |
+| `GET /insights/summary` | Signed in | Headcount and total payroll in USD, with rate date. Every insight takes `country`, `department` and `title` |
+| `GET /insights/breakdown` | Signed in | Pay statistics, with `by` set to `country`, `department` or `title`. Local currency when a country is chosen; otherwise USD with a rate date |
+| `GET /insights/distribution` | Signed in | Salary bands within one country, so `country` is required |
+| `GET /insights/outliers` | Signed in | People far from the median for their title and country: `pay` (`below` or `above`), `page`, `page_size` |
 
 Money is sent as a string with a currency code: `{"amount": "85000.00", "currency": "EUR"}`.
 Errors: 401 not signed in, 404 not found, 409 conflict, 422 invalid input, 429 too many login attempts. A 422 names each invalid field but never repeats its value.
