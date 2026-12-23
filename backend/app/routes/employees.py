@@ -14,7 +14,8 @@ from app.services.employees import EmployeePage
 router = APIRouter()
 
 # PostgreSQL text cannot hold a null byte. Invalid UTF-8 in a URL becomes U+FFFD.
-Text = Annotated[str, Query(pattern="^[^\x00\ufffd]*$")]
+# Matching very long text is slow enough to hold up other requests.
+Text = Annotated[str, Query(max_length=100, pattern="^[^\x00\ufffd]*$")]
 Id = Annotated[int, Query(ge=1, le=2**31 - 1)]  # the range of a PostgreSQL integer
 
 

@@ -15,7 +15,7 @@ import {
   Typography,
 } from '@mui/material'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { ApiError, useApi } from './api'
 import EmployeeFilters, { type Reference } from './EmployeeFilters'
@@ -44,11 +44,11 @@ interface EmployeePage {
 const COLUMNS = [
   { label: 'Code', sort: 'code' },
   { label: 'Name', sort: 'name' },
+  { label: 'Salary', sort: 'salary', align: 'right' }, // early, to be in view on a phone
   { label: 'Country' },
   { label: 'Department' },
   { label: 'Job title' },
   { label: 'Hired', sort: 'hired_on' },
-  { label: 'Salary', sort: 'salary', align: 'right' },
 ] as const
 
 function EmployeeTable({ employees }: { employees: Employee[] }) {
@@ -88,7 +88,7 @@ function EmployeeTable({ employees }: { employees: Employee[] }) {
           {employees.map((employee) => (
             <TableRow key={employee.id}>
               <TableCell>{employee.code}</TableCell>
-              <TableCell>
+              <TableCell component="th" scope="row">
                 <span>{employee.name}</span>
                 {employee.deactivated_on && (
                   <Typography variant="body2" color="textSecondary">
@@ -96,13 +96,13 @@ function EmployeeTable({ employees }: { employees: Employee[] }) {
                   </Typography>
                 )}
               </TableCell>
+              <TableCell align="right">
+                {employee.salary ? formatMoney(employee.salary) : 'Not started'}
+              </TableCell>
               <TableCell>{employee.country}</TableCell>
               <TableCell>{employee.department}</TableCell>
               <TableCell>{employee.title}</TableCell>
               <TableCell>{formatDate(employee.hired_on)}</TableCell>
-              <TableCell align="right">
-                {employee.salary ? formatMoney(employee.salary) : 'Not started'}
-              </TableCell>
             </TableRow>
           ))}
         </TableBody>
@@ -142,9 +142,13 @@ export default function EmployeeList() {
     }
   }
 
-  const clearFilters = (
-    <Button onClick={andFocusHeading(() => setSearchParams({}))}>Clear filters</Button>
-  )
+  // A new key gives EmployeeFilters a fresh start, without a search still being typed.
+  const [timesCleared, setTimesCleared] = useState(0)
+  function clear() {
+    setSearchParams({})
+    setTimesCleared(timesCleared + 1)
+  }
+  const clearFilters = <Button onClick={andFocusHeading(clear)}>Clear filters</Button>
 
   function problem() {
     if (employees.error instanceof ApiError && employees.error.status === 422) {
@@ -219,7 +223,7 @@ export default function EmployeeList() {
           at fixed rates{rateDate && ` from ${formatDate(rateDate)}`}.
         </Typography>
       </Box>
-      <EmployeeFilters reference={reference.data} />
+      <EmployeeFilters key={timesCleared} reference={reference.data} />
       {/* The space is always there, so that the table does not jump. */}
       <Box sx={{ height: 4 }}>
         {employees.isFetching && <LinearProgress aria-label="Loading employees" />}

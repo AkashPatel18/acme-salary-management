@@ -23,6 +23,13 @@ function SearchBox() {
     return () => clearTimeout(timer)
   }, [typed, searchParams, setSearchParams])
 
+  // Back and Forward show another search, so forget one that was not sent yet.
+  useEffect(() => {
+    const forget = () => setTyped(null)
+    window.addEventListener('popstate', forget)
+    return () => window.removeEventListener('popstate', forget)
+  }, [])
+
   return (
     <TextField
       label="Search by name or code"
