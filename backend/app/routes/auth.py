@@ -13,7 +13,7 @@ router = APIRouter(prefix="/auth")
 class Credentials(BaseModel):
     # PostgreSQL text cannot hold a null byte. No real email is longer than 254.
     email: Annotated[str, StringConstraints(max_length=254, pattern=r"^[^\x00]*$")]
-    password: str
+    password: Annotated[str, StringConstraints(max_length=256)]
 
 
 class SignedInUser(BaseModel):
