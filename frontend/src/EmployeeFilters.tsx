@@ -41,7 +41,8 @@ interface FilterProps {
   options: { value: string | number; label: string }[]
 }
 
-function Filter({ label, name, options }: FilterProps) {
+/** The address holds the choice. Without one, the first option applies. */
+export function Filter({ label, name, options }: FilterProps) {
   const [searchParams, setSearchParams] = useSearchParams()
 
   return (
@@ -50,7 +51,7 @@ function Filter({ label, name, options }: FilterProps) {
       id={`filter-${name}`} // connects the label to the box
       label={label}
       size="small"
-      value={searchParams.get(name) ?? ''}
+      value={searchParams.get(name) ?? options[0].value}
       onChange={(event) => setSearchParams(withParam(searchParams, name, event.target.value))}
       slotProps={{ select: { native: true }, inputLabel: { shrink: true } }}
     >
@@ -69,9 +70,24 @@ function choices(rows: { id: number; name: string }[] = []) {
   return [ALL, ...rows.map((row) => ({ value: row.id, label: row.name }))]
 }
 
-export default function EmployeeFilters({ reference }: { reference?: Reference }) {
+/** Who the list and the insights are about. */
+export function PeopleFilters({ reference }: { reference?: Reference }) {
   const countries = reference?.countries ?? []
 
+  return (
+    <>
+      <Filter
+        label="Country"
+        name="country"
+        options={[ALL, ...countries.map(({ code, name }) => ({ value: code, label: name }))]}
+      />
+      <Filter label="Department" name="department" options={choices(reference?.departments)} />
+      <Filter label="Job title" name="title" options={choices(reference?.titles)} />
+    </>
+  )
+}
+
+export default function EmployeeFilters({ reference }: { reference?: Reference }) {
   return (
     <Box
       sx={{
@@ -82,13 +98,7 @@ export default function EmployeeFilters({ reference }: { reference?: Reference }
       }}
     >
       <SearchBox />
-      <Filter
-        label="Country"
-        name="country"
-        options={[ALL, ...countries.map(({ code, name }) => ({ value: code, label: name }))]}
-      />
-      <Filter label="Department" name="department" options={choices(reference?.departments)} />
-      <Filter label="Job title" name="title" options={choices(reference?.titles)} />
+      <PeopleFilters reference={reference} />
       <Filter
         label="Status"
         name="status"

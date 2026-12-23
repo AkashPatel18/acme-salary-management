@@ -10,7 +10,6 @@ import {
   TableCell,
   TableContainer,
   TableHead,
-  TablePagination,
   TableRow,
   TableSortLabel,
   Typography,
@@ -22,15 +21,9 @@ import { ApiError, useApi } from './api'
 import type { Employee } from './employee'
 import EmployeeFilters from './EmployeeFilters'
 import { formatDate, formatSalary } from './format'
+import PagedList, { type PageOf } from './PagedList'
 import { useReference } from './reference'
 import { withParam } from './searchParams'
-
-interface EmployeePage {
-  items: Employee[]
-  total: number
-  page: number
-  page_size: number
-}
 
 const COLUMNS = [
   { label: 'Code', sort: 'code' },
@@ -119,7 +112,7 @@ export default function EmployeeList() {
   const query = searchParams.toString()
   const employees = useQuery({
     queryKey: ['employees', query],
-    queryFn: () => api<EmployeePage>(`/api/employees?${query}`),
+    queryFn: () => api<PageOf<Employee>>(`/api/employees?${query}`),
     placeholderData: keepPreviousData,
     retry: false,
   })
@@ -159,40 +152,18 @@ export default function EmployeeList() {
     )
   }
 
-  function results({ items, total, page_size }: EmployeePage) {
-    if (total === 0) {
+  function results(page: PageOf<Employee>) {
+    if (page.total === 0) {
       return (
         <Alert severity="info" action={clearFilters}>
           No employees match.
         </Alert>
       )
     }
-    if (items.length === 0) {
-      const toFirstPage = () => setSearchParams(withParam(searchParams, 'page', ''))
-      return (
-        <Alert severity="info" action={<Button onClick={andFocusHeading(toFirstPage)}>First page</Button>}>
-          There is nobody on this page.
-        </Alert>
-      )
-    }
-    const lastPage = Math.ceil(total / page_size)
-    const page = Math.min(Number(searchParams.get('page') ?? 1), lastPage)
     return (
-      <>
-        <EmployeeTable employees={items} />
-        <TablePagination
-          component="div"
-          count={total}
-          page={page - 1} // MUI counts pages from 0
-          rowsPerPage={page_size}
-          rowsPerPageOptions={[]}
-          showFirstButton
-          showLastButton
-          onPageChange={(_, next) =>
-            setSearchParams(withParam(searchParams, 'page', String(next + 1)))
-          }
-        />
-      </>
+      <PagedList list={page} onFirstPage={() => heading.current?.focus()}>
+        <EmployeeTable employees={page.items} />
+      </PagedList>
     )
   }
 
