@@ -56,6 +56,22 @@ class Employee(Base):
     deactivated_on: Mapped[date | None]  # empty means active
 
 
+class AppUser(Base):
+    __tablename__ = "app_user"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    email: Mapped[str] = mapped_column(unique=True)  # always trimmed and lowercase
+    password_hash: Mapped[str]
+
+
+class Session(Base):
+    __tablename__ = "session"
+
+    token_hash: Mapped[str] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("app_user.id"))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class SalaryRecord(Base):
     """Append-only. The latest effective_on wins, then the highest id."""
 
@@ -76,6 +92,9 @@ class SalaryRecord(Base):
     currency_code: Mapped[str] = mapped_column(ForeignKey("currency.code"))
     effective_on: Mapped[date]
     reason: Mapped[str]
+    created_by: Mapped[int | None] = mapped_column(  # empty for seeded records
+        ForeignKey("app_user.id")
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
