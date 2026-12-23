@@ -1,0 +1,14 @@
+# How AI was used
+
+A running log. It records only what actually happened.
+
+## Setup
+Claude Code is the orchestrator. It plans with me and delegates to four agents defined in `.claude/agents/`: devops, tester, developer and reviewer. Shared rules are in `CLAUDE.md`.
+
+## Log
+| Stage | What happened | What I changed or rejected, and why |
+|---|---|---|
+| Workflow | The first design had five agents, including a planner | Removed the planner: a subagent cannot discuss the plan with me |
+| Workflow | The first design ran every slice through three handoffs | Kept the full loop for login, salary changes and insights; the rest use a lighter loop |
+| Scope | The first plan had no login | Added login with two roles |
+| Planning | AI drafted the requirements, architecture, decisions and slices | Approved as drafted; chose Render for hosting |
