@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from app.db import build_engine
+from app.frontend import serve_frontend
 from app.routes import health
 from app.settings import Settings
 
@@ -26,4 +27,5 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.engine = engine
     app.include_router(health.router, prefix="/api")
+    serve_frontend(app, settings.static_dir)
     return app
