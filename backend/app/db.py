@@ -1,0 +1,14 @@
+from sqlalchemy import Engine, create_engine
+from sqlalchemy.orm import DeclarativeBase
+
+
+class Base(DeclarativeBase):
+    """Parent of every table model. Alembic compares its metadata with the database."""
+
+
+def build_engine(database_url: str) -> Engine:
+    # pool_pre_ping replaces connections that died while the app or database was idle.
+    # connect_timeout stops a request hanging when the database cannot be reached.
+    return create_engine(
+        database_url, pool_pre_ping=True, connect_args={"connect_timeout": 3}
+    )
