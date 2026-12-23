@@ -3,6 +3,7 @@ services:
   - type: web
     name: acme-salary
     runtime: docker
+    region: singapore # cannot be changed after creation
     plan: free # sleeps after 15 idle minutes; the next request takes about a minute
     healthCheckPath: /api/health
     autoDeployTrigger: checksPass # deploy only after CI passes
@@ -16,4 +17,5 @@ databases:
   - name: acme-salary-db
     plan: free # expires 30 days after creation, no backups
     postgresMajorVersion: "17"
+    region: singapore # cannot be changed after creation
     ipAllowList: [] # private network only
