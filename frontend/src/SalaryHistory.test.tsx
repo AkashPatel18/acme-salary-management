@@ -60,9 +60,9 @@ test('the history says who entered each salary and what became of it', async () 
   expect(columns.map(({ textContent }) => textContent)).toEqual([
     'Amount',
     'Start date',
+    'Status', // before the longer texts, so that it is in view on a phone
     'Reason',
     'Entered by',
-    'Status',
   ])
   expect(rows).toHaveLength(4)
   const [planned, current, replaced, past] = rows
@@ -70,7 +70,7 @@ test('the history says who entered each salary and what became of it', async () 
   expect(planned).toHaveTextContent(/not in force yet/i)
   expect(current).toHaveTextContent(/85,000\.00.*current/i)
   expect(replaced).toHaveTextContent(/58,000\.00.*corrected/i)
-  expect(past).toHaveTextContent(/80,000\.50.*Imported.*past/i)
+  expect(past).toHaveTextContent(/80,000\.50.*past.*Imported/i)
   for (const row of [current, replaced, past]) expect(row).not.toHaveTextContent(/not in force yet/i)
 })
 
@@ -143,7 +143,8 @@ test('a change sends what was typed, and every place shows the new salary', asyn
     expect(screen.getByText('Current salary').parentElement).toHaveTextContent('90,000.10'),
   )
   await vi.waitFor(async () => expect(within(await table()).getAllByRole('row')).toHaveLength(3))
-  expect(await table()).toHaveTextContent(/90,000\.10.*Promotion.*current.*85,000\.00.*past/i)
+  expect(await table()).toHaveTextContent(/90,000\.10.*current.*85,000\.00.*past/i)
+  expect(await table()).toHaveTextContent(/90,000\.10.*Promotion.*85,000\.00/i)
   expect(changes).toEqual([
     {
       request: CHANGE,
