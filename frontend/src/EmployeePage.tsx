@@ -15,10 +15,12 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router'
 import { ApiError, useApi } from './api'
-import { employeeKey, type EmployeeDetails, type PageState } from './employee'
+import { employeeKey, type EmployeeDetails, type PageState, type SalaryRecord } from './employee'
 import EmployeeForm from './EmployeeForm'
 import { formatDate, formatSalary } from './format'
 import Page, { NotFound } from './Page'
+import { useReference } from './reference'
+import SalaryHistory from './SalaryHistory'
 import SaveForm, { SAVE } from './SaveForm'
 
 function Details({ employee }: { employee: EmployeeDetails }) {
@@ -90,10 +92,54 @@ function DeactivateDialog({ employee, onSaved, onCancel }: DialogProps) {
   )
 }
 
+function ChangeSalaryDialog({ employee, onSaved, onCancel }: DialogProps) {
+  // Not from the current salary, which is missing before the first one has started.
+  const countries = useReference().data?.countries
+  const currency = countries?.find(({ name }) => name === employee.country)?.currency
+
+  return (
+    <Dialog open onClose={onCancel} aria-labelledby="change-salary-title">
+      <DialogTitle id="change-salary-title">Change salary of {employee.name}</DialogTitle>
+      <DialogContent>
+        <DialogContentText>
+          Current salary: {formatSalary(employee.salary)}. Salaries are annual gross pay.
+        </DialogContentText>
+        <DialogContentText sx={{ mb: 3 }}>
+          To correct an entry, use its start date again. Both stay in the history.
+        </DialogContentText>
+        <SaveForm<SalaryRecord>
+          method="POST"
+          path={`/api/employees/${employee.id}/salaries`}
+          initial={{ amount: '', effective_on: '', reason: '' }}
+          conflictField="effective_on"
+          submitLabel="Save change"
+          onSaved={onSaved}
+          onCancel={onCancel}
+        >
+          {(field) => (
+            <>
+              <TextField
+                {...field('amount', `New salary${currency ? ` (${currency})` : ''}`)}
+                slotProps={{ htmlInput: { inputMode: 'decimal' } }}
+              />
+              <TextField
+                {...field('effective_on', 'Start date')}
+                type="date"
+                slotProps={{ inputLabel: { shrink: true } }}
+              />
+              <TextField {...field('reason', 'Reason')} />
+            </>
+          )}
+        </SaveForm>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
 function LoadedEmployee({ employee }: { employee: EmployeeDetails }) {
   const state = useLocation().state as PageState
   const [message, setMessage] = useState(state?.message)
-  const [open, setOpen] = useState<'edit' | 'deactivate' | null>(null)
+  const [open, setOpen] = useState<'edit' | 'salary' | 'deactivate' | null>(null)
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   // Shown once: a refresh must not say again that someone was added.
@@ -101,7 +147,7 @@ function LoadedEmployee({ employee }: { employee: EmployeeDetails }) {
     if (state?.message) navigate('.', { replace: true, state: { from: state.from } })
   }, [state, navigate])
 
-  function start(what: 'edit' | 'deactivate') {
+  function start(what: 'edit' | 'salary' | 'deactivate') {
     setOpen(what)
     setMessage(undefined)
   }
@@ -128,16 +174,29 @@ function LoadedEmployee({ employee }: { employee: EmployeeDetails }) {
   return (
     <Page title={employee.name} message={message}>
       <Details employee={employee} />
-      <Stack direction="row" spacing={1}>
+      <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
         <Button variant="contained" onClick={() => start('edit')}>
           Edit
         </Button>
         {!employee.deactivated_on && (
-          <Button color="error" onClick={() => start('deactivate')}>
-            Deactivate
-          </Button>
+          <>
+            <Button variant="outlined" onClick={() => start('salary')}>
+              Change salary
+            </Button>
+            <Button color="error" onClick={() => start('deactivate')}>
+              Deactivate
+            </Button>
+          </>
         )}
       </Stack>
+      <SalaryHistory employee={employee} />
+      {open === 'salary' && (
+        <ChangeSalaryDialog
+          employee={employee}
+          onSaved={() => finish('Salary change saved.')}
+          onCancel={cancel}
+        />
+      )}
       {open === 'deactivate' && (
         <DeactivateDialog
           employee={employee}
