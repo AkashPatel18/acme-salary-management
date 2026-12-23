@@ -180,7 +180,7 @@ function Totals() {
         <Typography color="textSecondary">{label}</Typography>
         <Typography
           sx={{
-            fontSize: { xs: '1.75rem', sm: '2.5rem' },
+            fontSize: 'clamp(1.25rem, 6.5vw, 2.5rem)', // keeps the payroll on one line on a phone
             fontVariantNumeric: 'tabular-nums',
             overflowWrap: 'anywhere',
           }}
@@ -195,7 +195,8 @@ function Totals() {
     <Section id="totals" title="Totals" insight={insight}>
       {({ headcount, total_payroll, rate_date }) => (
         <>
-          <Stack direction={{ xs: 'column', sm: 'row' }} sx={{ columnGap: 8, rowGap: 1, mb: 1 }}>
+          {/* The payroll takes a line of its own when it does not fit beside the headcount. */}
+          <Stack direction="row" sx={{ flexWrap: 'wrap', columnGap: 8, rowGap: 1, mb: 1 }}>
             {figure('Active employees', headcount.toLocaleString('en'))}
             {figure('Annual payroll', formatMoney(total_payroll))}
           </Stack>
