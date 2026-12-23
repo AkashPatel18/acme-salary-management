@@ -27,7 +27,7 @@
 - Shows current salary in local currency, using a fixed number of queries per page.
 - Loading, empty and error states; filters survive a page refresh.
 
-## [ ] S5 Employee record (light)
+## [x] S5 Employee record (light)
 - Add with a starting salary, edit, deactivate. Duplicate code gives 409.
 - Invalid input shows a message beside the field.
 
