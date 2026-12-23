@@ -332,13 +332,20 @@ function PayDistribution() {
   )
 }
 
+const SIDES = [
+  { value: '', label: 'All' },
+  { value: 'below', label: 'Below the median' },
+  { value: 'above', label: 'Above the median' },
+]
+
 function Outliers() {
   const [searchParams] = useSearchParams()
   const { search } = useLocation()
-  const insight = useInsight<PageOf<Outlier>>('outliers', {}, true, searchParams.get('page') ?? '1')
+  const pay = searchParams.get('pay')
+  const insight = useInsight<PageOf<Outlier>>('outliers', pay ? { pay } : {}, true, searchParams.get('page') ?? '1')
 
   function table(outliers: PageOf<Outlier>) {
-    if (outliers.total === 0) return <Typography>Nobody is far from the median.</Typography>
+    if (outliers.total === 0) return <Typography>No outliers to show.</Typography>
     return (
       <PagedList list={outliers} onFirstPage={() => focusHeading('outliers')}>
         <TableContainer tabIndex={0} role="region" aria-label="Outliers table">
@@ -382,7 +389,12 @@ function Outliers() {
   }
 
   return (
-    <Section id="outliers" title="Outliers" insight={insight}>
+    <Section
+      id="outliers"
+      title="Outliers"
+      insight={insight}
+      action={<Filter label="Show" name="pay" options={SIDES} />}
+    >
       {(outliers) => (
         <>
           {/* The rule itself is OUTLIER_RULE in backend/app/services/insights.py. */}
