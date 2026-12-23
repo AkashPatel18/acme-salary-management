@@ -42,7 +42,14 @@ function invalid(messages: Record<string, string>) {
 }
 
 const field = (label: string) => screen.getByLabelText(new RegExp(`^${label}`))
-const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
+
+/** Clicking a button also moves the focus to it in a browser, but not in jsdom. */
+function press(button: HTMLElement) {
+  button.focus()
+  fireEvent.click(button)
+}
+
+const click = (name: string) => press(screen.getByRole('button', { name }))
 
 function type(values: Record<string, string>) {
   for (const [label, value] of Object.entries(values)) {
@@ -295,16 +302,16 @@ test('deactivating asks for the leaving date and warns that it is final', async 
   expect(dialog.getByText(/cannot be undone in the app/)).toBeInTheDocument()
   const confirm = dialog.getByRole('button', { name: 'Deactivate' })
 
-  fireEvent.click(confirm)
+  press(confirm)
   expect(field('Leaving date')).toHaveAccessibleDescription('Fill in this field')
   type({ 'Leaving date': '2099-01-01' })
-  fireEvent.click(confirm)
+  press(confirm)
   await vi.waitFor(() =>
     expect(field('Leaving date')).toHaveAccessibleDescription('This date is in the future'),
   )
   answer = () => Response.json({ ...ANA, deactivated_on: '2025-06-30' })
   type({ 'Leaving date': '2025-06-30' })
-  fireEvent.click(confirm)
+  press(confirm)
 
   expect(await screen.findByText('Ana Lang was deactivated.')).toBeInTheDocument()
   expect(screen.getByText('30 Jun 2025')).toBeInTheDocument()
