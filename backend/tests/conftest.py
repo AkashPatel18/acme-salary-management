@@ -4,8 +4,12 @@ from pathlib import Path
 
 import psycopg
 import pytest
+from alembic import command
+from alembic.config import Config
 from fastapi.testclient import TestClient
+from sqlalchemy import Connection, Engine, text
 
+from app.db import build_engine
 from app.main import create_app
 from app.settings import Settings
 
@@ -22,6 +26,36 @@ def database_url() -> str:
     if not name.endswith("_test"):
         pytest.exit(f"Refusing to run tests against database '{name}'", returncode=1)
     return TEST_DATABASE_URL
+
+
+@pytest.fixture(scope="session")
+def alembic_config() -> Config:
+    # Built without alembic.ini, whose logging setup would silence the app's loggers.
+    config = Config()
+    migrations = Path(__file__).resolve().parents[1] / "migrations"
+    config.set_main_option("script_location", str(migrations))
+    return config
+
+
+@pytest.fixture(scope="session")
+def engine(database_url: str, alembic_config: Config) -> Iterator[Engine]:
+    """The test database, rebuilt once per run by the real migrations."""
+    engine = build_engine(Settings(database_url=database_url).database_url)
+    with engine.begin() as connection:
+        connection.execute(text("DROP SCHEMA public CASCADE"))
+        connection.execute(text("CREATE SCHEMA public"))
+    with pytest.MonkeyPatch.context() as environment:
+        environment.setenv("DATABASE_URL", database_url)
+        command.upgrade(alembic_config, "head")
+    yield engine
+    engine.dispose()
+
+
+@pytest.fixture
+def connection(engine: Engine) -> Iterator[Connection]:
+    """Everything a test writes here is rolled back when the connection closes."""
+    with engine.connect() as connection:
+        yield connection
 
 
 @pytest.fixture
