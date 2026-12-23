@@ -44,9 +44,18 @@ def test_more_requests_than_connections_and_threads_are_all_answered(
     async def send_all() -> list[int]:
         current_default_thread_limiter().total_tokens = 1
         async with browser(app) as client:
-            paths = ["/api/auth/me"] * 20 + ["/api/health"] * 5
-            answers = await asyncio.gather(*(client.get(path) for path in paths))
-        return [answer.status_code for answer in answers]
+            requests = [
+                asyncio.create_task(client.get("/api/auth/me")) for _ in range(20)
+            ]
+            pool = app.state.engine.pool
+            async with asyncio.timeout(5):
+                while pool.checkedout() < pool.size():
+                    await asyncio.sleep(0)
+            # Health also needs a connection, and now they are all taken.
+            requests += [
+                asyncio.create_task(client.get("/api/health")) for _ in range(5)
+            ]
+            return [(await request).status_code for request in requests]
 
     assert asyncio.run(send_all()) == [401] * 20 + [200] * 5
 
@@ -81,8 +90,9 @@ def test_two_passwords_are_checked_at_once_and_waiting_logins_hold_no_connection
                 )
                 for i in range(20)
             ]
-            while running < 2:
-                await asyncio.sleep(0.01)
+            async with asyncio.timeout(5):
+                while running < 2:
+                    await asyncio.sleep(0.01)
             other = asyncio.create_task(client.get("/api/auth/me"))
             await asyncio.wait({other}, timeout=1)
             answered_meanwhile = other.done()
