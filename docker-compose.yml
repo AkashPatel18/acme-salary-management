@@ -1,0 +1,24 @@
+# Runs the production image locally: docker compose up --build
+services:
+  app:
+    build: .
+    ports: ["8000:8000"]
+    environment:
+      DATABASE_URL: postgresql://salary:local-only@db:5432/salary
+    depends_on:
+      db: { condition: service_healthy }
+
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: salary
+      POSTGRES_PASSWORD: local-only # a throwaway: the port is not published
+      POSTGRES_DB: salary
+    volumes: ["db-data:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "--username=salary", "--host=127.0.0.1"]
+      interval: 2s
+      retries: 15
+
+volumes:
+  db-data:

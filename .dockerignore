@@ -1,0 +1,10 @@
+.git
+.claude
+.env
+.env.*
+docs
+**/.venv
+**/__pycache__
+**/.*_cache
+**/node_modules
+**/dist
