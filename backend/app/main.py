@@ -1,9 +1,9 @@
 from asyncio import Semaphore
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 
-from fastapi import APIRouter, Depends, FastAPI, Request
+from fastapi import APIRouter, Depends, FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
@@ -40,6 +40,15 @@ def create_app(
     app.state.login_limiter = LoginLimiter()
     app.state.db_slots = Semaphore(MAX_CONNECTIONS)
     app.state.login_slots = Semaphore(2)  # one password check takes 64 MB
+
+    @app.middleware("http")
+    async def never_store_api_answers(
+        request: Request, call_next: Callable[[Request], Awaitable[Response]]
+    ) -> Response:
+        response = await call_next(request)
+        if request.url.path.startswith("/api"):
+            response.headers["cache-control"] = "no-store"
+        return response
 
     @app.exception_handler(RequestValidationError)
     def invalid_input(_: Request, error: RequestValidationError) -> JSONResponse:
