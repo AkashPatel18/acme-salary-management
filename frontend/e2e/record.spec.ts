@@ -4,7 +4,12 @@ const EMAIL = process.env.DEMO_EMAIL ?? 'hr.manager@acme.example'
 const PASSWORD = process.env.DEMO_PASSWORD ?? 'local-only-password'
 
 // Every run leaves one more invented person in the database, because the app never
-// deletes anyone. That is fine locally and in CI. Never run this against the live site.
+// deletes anyone. That is fine locally and in CI, but must never reach the live site.
+test.skip(
+  ({ baseURL }) => !['localhost', '127.0.0.1'].includes(new URL(baseURL!).hostname),
+  'This adds a person, so it only runs against localhost',
+)
+
 test('the HR Manager adds, edits and deactivates someone, then finds them', async ({ page }) => {
   const code = `T${Date.now()}`
   await page.goto('/')
