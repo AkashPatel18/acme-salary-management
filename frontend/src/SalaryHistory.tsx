@@ -40,7 +40,7 @@ export default function SalaryHistory({ employee }: { employee: EmployeeDetails 
     heading.current?.focus() // the button disappears, and would take the focus with it
   }
   function statusText(status: SalaryRecord['status']) {
-    // Nobody who has left is still being paid.
+    // It may still be paid until the leaving date, but no other salary will follow it.
     return status === 'current' && employee.deactivated_on ? 'Last salary' : STATUS[status]
   }
 
@@ -66,14 +66,18 @@ export default function SalaryHistory({ employee }: { employee: EmployeeDetails 
       {!!history.data?.items.length && (
         // The table scrolls sideways inside this box on a phone, so that the page does not.
         <TableContainer tabIndex={0} role="region" aria-label="Salary history table">
-          <Table size="small" aria-labelledby="salary-history">
+          <Table
+            size="small"
+            aria-labelledby="salary-history"
+            sx={{ '& th, & td': { px: { xs: 1, sm: 2 } } }} // keeps the status in view on a phone
+          >
             <TableHead>
               <TableRow>
                 <TableCell align="right">Amount</TableCell>
                 <TableCell>Start date</TableCell>
+                <TableCell>Status</TableCell>
                 <TableCell>Reason</TableCell>
                 <TableCell>Entered by</TableCell>
-                <TableCell>Status</TableCell>
               </TableRow>
             </TableHead>
             <TableBody>
@@ -83,9 +87,9 @@ export default function SalaryHistory({ employee }: { employee: EmployeeDetails 
                     {formatMoney(record.salary)}
                   </TableCell>
                   <TableCell sx={{ whiteSpace: 'nowrap' }}>{formatDate(record.effective_on)}</TableCell>
+                  <TableCell sx={{ minWidth: 84 }}>{statusText(record.status)}</TableCell>
                   <TableCell sx={{ minWidth: 200, overflowWrap: 'anywhere' }}>{record.reason}</TableCell>
                   <TableCell>{record.created_by ?? 'Imported'}</TableCell>
-                  <TableCell sx={{ minWidth: 200 }}>{statusText(record.status)}</TableCell>
                 </TableRow>
               ))}
             </TableBody>
