@@ -10,7 +10,7 @@ from sqlalchemy import Connection
 
 from app.repositories import employees, insights
 from app.repositories.employees import Filters
-from app.repositories.insights import Grouping, OutlierRule
+from app.repositories.insights import Grouping, OutlierRule, Side
 from app.services.money import Money, to_money
 
 # Strictly below 80% or above 120% of the median of at least 5 people. The page explains
@@ -175,11 +175,18 @@ def distribute(
 
 
 def list_outliers(
-    connection: Connection, filters: Filters, page: int, page_size: int, today: date
+    connection: Connection,
+    filters: Filters,
+    side: Side | None,
+    page: int,
+    page_size: int,
+    today: date,
 ) -> OutlierPage:
+    """Those on one side of the median, or on both if `side` is None."""
     rows = insights.find_outliers(
         connection,
         filters,
+        side,
         OUTLIER_RULE,
         limit=page_size,
         offset=(page - 1) * page_size,
@@ -202,7 +209,7 @@ def list_outliers(
             )
             for row in rows
         ],
-        total=insights.count_outliers(connection, filters, OUTLIER_RULE, today),
+        total=insights.count_outliers(connection, filters, side, OUTLIER_RULE, today),
         page=page,
         page_size=page_size,
     )

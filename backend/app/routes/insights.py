@@ -3,7 +3,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends
 
 from app.repositories.employees import Filters
-from app.repositories.insights import Grouping
+from app.repositories.insights import Grouping, Side
 from app.routes.dependencies import Db, Now
 from app.routes.employees import Id, PageNumber, PageSize, Text
 from app.services import insights
@@ -47,7 +47,8 @@ def outliers(
     db: Db,
     now: Now,
     filters: InsightFilters,
+    pay: Side | None = None,
     page: PageNumber = 1,
     page_size: PageSize = 25,
 ) -> OutlierPage:
-    return insights.list_outliers(db, filters, page, page_size, now.date())
+    return insights.list_outliers(db, filters, pay, page, page_size, now.date())

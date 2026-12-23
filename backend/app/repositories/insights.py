@@ -22,6 +22,7 @@ from app.models import Country, Currency, Department, Employee, JobTitle
 from app.repositories.employees import Filters, conditions_for, current_salary
 
 Grouping = Literal["country", "department", "title"]
+Side = Literal["below", "above"]
 
 
 class OutlierRule(NamedTuple):
@@ -129,7 +130,7 @@ def count_by_band(
 
 
 def _outliers(
-    filters: Filters, rule: OutlierRule, today: date
+    filters: Filters, side: Side | None, rule: OutlierRule, today: date
 ) -> Select[*tuple[Any, ...]]:
     """Not sorted, and without the details that only the page on screen needs."""
     # Medians come from everybody. The filters only choose who is listed, further down.
@@ -146,6 +147,9 @@ def _outliers(
     )
     # Multiplying both sides keeps the comparison exact, so 80% itself is never below.
     percent = people.c.amount * 100
+    below = percent < medians.c.median * rule.below_percent
+    above = percent > medians.c.median * rule.above_percent
+    far = {"below": below, "above": above, None: below | above}[side]
     return (
         select(people.c.id, people.c.amount, medians.c.median)
         .join(
@@ -154,31 +158,32 @@ def _outliers(
             & (medians.c.job_title_id == people.c.job_title_id),
         )
         .join(Employee, Employee.id == people.c.id)
-        .where(
-            (percent < medians.c.median * rule.below_percent)
-            | (percent > medians.c.median * rule.above_percent),
-            *conditions_for(filters),
-        )
+        .where(far, *conditions_for(filters))
     )
 
 
 def count_outliers(
-    connection: Connection, filters: Filters, rule: OutlierRule, today: date
+    connection: Connection,
+    filters: Filters,
+    side: Side | None,
+    rule: OutlierRule,
+    today: date,
 ) -> int:
-    outliers = _outliers(filters, rule, today).subquery()
+    outliers = _outliers(filters, side, rule, today).subquery()
     return connection.execute(select(func.count()).select_from(outliers)).scalar_one()
 
 
 def find_outliers(
     connection: Connection,
     filters: Filters,
+    side: Side | None,
     rule: OutlierRule,
     limit: int,
     offset: int,
     today: date,
 ) -> Sequence[Row[*tuple[Any, ...]]]:
     """One page, furthest from the median first."""
-    outlier = _outliers(filters, rule, today).subquery("outlier")
+    outlier = _outliers(filters, side, rule, today).subquery("outlier")
     # A share of the median, because distances in different currencies do not compare.
     # PostgreSQL cuts off endless decimals such as 1.333... at a length that depends on
     # the numbers. Rounding makes equal shares equal again, so that the id decides.
