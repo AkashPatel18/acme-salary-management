@@ -1,6 +1,7 @@
+import { onlineManager } from '@tanstack/react-query'
 import { act, fireEvent, screen, within } from '@testing-library/react'
-import { expect, test, vi } from 'vitest'
-import { ANA, press, renderApp } from './test-app'
+import { expect, onTestFinished, test, vi } from 'vitest'
+import { ANA, click, press, renderApp, type } from './test-app'
 import { pageOf, person, REFERENCE } from './test-data'
 
 type Answer = (params: URLSearchParams) => object | Promise<object>
@@ -104,6 +105,24 @@ async function expectLoaded(name: string, text: string) {
   await vi.waitFor(() => expect(section(name)).toHaveTextContent(text))
 }
 
+/** Answers for every section that never arrive when `held` says so. */
+function holdWhen(held: (params: URLSearchParams) => boolean): Record<string, Answer> {
+  return Object.fromEntries(
+    SECTIONS.map(({ path }) => [
+      path,
+      (params) => (held(params) ? new Promise<object>(() => {}) : ANSWERS[path](params)),
+    ]),
+  )
+}
+
+/** The sections that show the usual figures. */
+const showingFigures = () =>
+  SECTIONS.filter(({ section: name, shows }) =>
+    section(name).textContent.replace(/\s+/g, ' ').includes(shows),
+  ).map(({ section: name }) => name)
+
+const ALL_SECTIONS = SECTIONS.map(({ section: name }) => name)
+
 function choose(label: string, value: string) {
   fireEvent.change(screen.getByLabelText(label), { target: { value } })
 }
@@ -180,10 +199,57 @@ test('opening an address restores the filters, the grouping and the page', async
   expect(screen.getByLabelText('Department')).toHaveValue('2')
   expect(screen.getByLabelText('Job title')).toHaveValue('3')
   expect(screen.getByLabelText('Group by')).toHaveValue('title')
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   expect(await screen.findByText(/^26.50 of 60$/)).toBeInTheDocument()
   const sent = (path: string) => requests.find((request) => request.path === path)?.params
   expect(sent('/api/insights/breakdown')?.get('by')).toBe('title')
   expect(sent('/api/insights/outliers')?.get('page')).toBe('2')
+})
+
+test('another country never appears above the figures of the last one', async () => {
+  open('/insights?country=DE', holdWhen((params) => params.get('country') === 'JP'))
+  await screen.findByRole('option', { name: 'Japan' })
+  await vi.waitFor(() => expect(showingFigures()).toEqual(ALL_SECTIONS))
+
+  choose('Country', 'JP')
+
+  expect(screen.getByLabelText('Country')).toHaveValue('JP')
+  expect(showingFigures()).toEqual([])
+})
+
+test('another grouping never appears above the rows of the last one', async () => {
+  open('/insights', holdWhen((params) => params.get('by') === 'title'))
+  await expectLoaded('Pay breakdown', 'Germany')
+
+  choose('Group by', 'title')
+
+  expect(screen.getByLabelText('Group by')).toHaveValue('title')
+  expect(section('Pay breakdown')).not.toHaveTextContent('Germany')
+})
+
+test('offline, a new filter shows errors instead of old figures or nothing', async () => {
+  const offline: Answer = () => Promise.reject(new TypeError('Failed to fetch'))
+  open(
+    '/insights?country=DE',
+    Object.fromEntries(
+      SECTIONS.map(({ path }) => [
+        path,
+        (params) => (onlineManager.isOnline() ? ANSWERS[path] : offline)(params),
+      ]),
+    ),
+  )
+  await screen.findByRole('option', { name: 'Japan' })
+  await vi.waitFor(() => expect(showingFigures()).toEqual(ALL_SECTIONS))
+
+  onTestFinished(() => onlineManager.setOnline(true))
+  act(() => onlineManager.setOnline(false))
+  choose('Country', 'JP')
+
+  for (const name of ALL_SECTIONS) {
+    expect(await within(section(name)).findByRole('alert')).toHaveTextContent('could not be loaded')
+    expect(within(section(name)).getByRole('button', { name: 'Try again' })).toBeInTheDocument()
+  }
+  expect(showingFigures()).toEqual([])
 })
 
 test('the breakdown shows each group in USD and says that it was converted', async () => {
@@ -309,6 +375,78 @@ test('the next page of outliers is in the address', async () => {
   })
 })
 
+test('a page of outliers stays until the next one arrives, but not under another filter', async () => {
+  open(
+    '/insights?country=DE',
+    holdWhen((params) => params.get('page') === '2' || params.get('country') === 'JP'),
+  )
+  await screen.findByRole('option', { name: 'Japan' })
+  await expectLoaded('Outliers', 'Ana Lang')
+
+  fireEvent.click(screen.getByRole('button', { name: 'Go to next page' }))
+
+  expect(window.location.search).toBe('?country=DE&page=2')
+  expect(section('Outliers')).toHaveTextContent('Ana Lang')
+
+  choose('Country', 'JP')
+
+  expect(section('Outliers')).not.toHaveTextContent('Ana Lang')
+})
+
+test('outliers can be limited to one side of the median, without loading the rest again', async () => {
+  const requests = open('/insights?country=DE&page=2&pay=above', {
+    '/api/insights/outliers': (params) =>
+      params.get('pay') === 'below'
+        ? { ...outliers(1), items: [{ ...OUTLIER, id: 2, name: 'Ben Roth' }] }
+        : outliers(60),
+  })
+  await vi.waitFor(() => expect(showingFigures()).toEqual(ALL_SECTIONS))
+  const show = within(section('Outliers')).getByLabelText('Show')
+  expect(show).toHaveValue('above')
+  expect(within(show).getAllByRole('option').map((option) => option.textContent)).toEqual([
+    'All',
+    'Below the median',
+    'Above the median',
+  ])
+  for (const { path, params } of requests) {
+    expect(params.get('pay')).toBe(path.endsWith('outliers') ? 'above' : null)
+  }
+
+  requests.length = 0
+  choose('Show', 'below')
+
+  expect(window.location.search).toBe('?country=DE&pay=below') // from page 1
+  expect(section('Outliers')).not.toHaveTextContent('Ana Lang')
+  await expectLoaded('Outliers', 'Ben Roth')
+  expect(requests.map(({ path }) => path)).toEqual(['/api/insights/outliers'])
+  expect(Object.fromEntries(requests[0].params)).toMatchObject({ country: 'DE', pay: 'below' })
+
+  press(screen.getByRole('button', { name: 'Clear filters' }))
+
+  await expectLoaded('Outliers', 'Ana Lang')
+  expect(window.location.search).toBe('')
+  expect(screen.getByLabelText('Show')).toHaveValue('')
+  expect(requests.at(-1)?.params.has('pay')).toBe(false)
+})
+
+test('a salary saved for an outlier leaves no old figure in the insights', async () => {
+  let saved = false
+  open('/insights?country=DE', holdWhen(() => saved))
+  await vi.waitFor(() => expect(showingFigures()).toEqual(ALL_SECTIONS))
+  fireEvent.click(screen.getByRole('link', { name: 'Ana Lang' }))
+  await screen.findByRole('heading', { name: 'Ana Lang' })
+
+  click('Change salary')
+  type({ 'New salary': '85000', 'Start date': '2026-12-01', Reason: 'Raise' })
+  click('Save change')
+  await screen.findByText('Salary change saved.')
+  saved = true
+  fireEvent.click(await screen.findByRole('link', { name: 'Back to insights' }))
+
+  expect(await screen.findByRole('heading', { name: 'Insights' })).toBeInTheDocument()
+  expect(showingFigures()).toEqual([])
+})
+
 test('a page of outliers past the end offers the first page', async () => {
   open('/insights?page=9', {
     '/api/insights/outliers': (params) =>
@@ -343,7 +481,7 @@ test('every section says so when nobody matches, and the filters can be cleared'
   await expectLoaded('Totals', 'USD 0.00')
   await expectLoaded('Pay breakdown', 'No employees match.')
   await expectLoaded('Pay distribution', 'No employees match.')
-  await expectLoaded('Outliers', 'Nobody is far from the median.')
+  await expectLoaded('Outliers', 'No outliers to show.')
 
   press(screen.getByRole('button', { name: 'Clear filters' }))
 
@@ -406,6 +544,27 @@ test('an address the API refuses says so and offers to clear the filters', async
   await expectLoaded('Totals', '9,544')
   expect(window.location.search).toBe('')
 })
+
+test.each(['country=XX', 'department=99', 'title=99'])(
+  'an address with %s, which does not exist, says so once the filters are known',
+  async (query) => {
+    let answerNow = () => {}
+    const held = new Promise<void>((resolve) => (answerNow = resolve))
+    open(`/insights?${query}`, { '/api/reference': () => held.then(() => REFERENCE) })
+    await expectLoaded('Totals', '9,544')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+
+    await act(async () => answerNow())
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'This address has a filter that does not exist. Clear the filters.',
+    )
+
+    press(screen.getByRole('button', { name: 'Clear filters' }))
+
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  },
+)
 
 test.each(SECTIONS)('a session that ended while loading $section returns to the login form', async ({ path }) => {
   open('/insights?country=DE', { [path]: () => failure(401) })

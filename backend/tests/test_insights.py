@@ -457,6 +457,48 @@ def test_the_furthest_from_the_median_come_first_on_every_page(
     ]
 
 
+def test_the_order_uses_the_median_before_it_is_rounded(
+    api: TestClient, hire: Hire
+) -> None:
+    [b, *_] = hire_all(hire, "B", "49.80", "100", "100", "100", "100", title=2)
+    # The median is 1.005, so 0.50 is 50.2% away from it. Of 1.01, it would be 50.0%.
+    [a, *_] = hire_all(hire, "A", "0.50", "1.00", "1.00", "1.01", "1.01", "1.01")
+
+    assert [item["id"] for item in get(api, "outliers")["items"]] == [a, b]
+
+
+def test_the_same_share_of_different_medians_is_a_tie_that_the_id_decides(
+    api: TestClient, hire: Hire
+) -> None:
+    # Both are 7/3 of the median, which no decimal number can hold exactly.
+    [first, *_] = hire_all(hire, "A", "70000", *["30000"] * 4)
+    [second, *_] = hire_all(hire, "B", "28000", *["12000"] * 4, title=2)
+
+    items = get(api, "outliers")["items"]
+
+    assert [(item["id"], item["percent_of_median"]) for item in items] == [
+        (first, "233.3"),
+        (second, "233.3"),
+    ]
+
+
+def test_outliers_can_be_limited_to_one_side_of_the_median(
+    api: TestClient, hire: Hire
+) -> None:
+    low, *_, high = hire_all(hire, "A", "50", "100", "100", "100", "160")
+    yen = ["10", "100", "100", "100", "180"]
+    low_yen, *_, high_yen = hire_all(hire, "B", *yen, country="JP")
+
+    def found(**params: str) -> tuple[list[int], int]:
+        answer = get(api, "outliers", **params)
+        return [item["id"] for item in answer["items"]], answer["total"]
+
+    assert found() == ([low_yen, high_yen, high, low], 4)
+    assert found(pay="below") == ([low_yen, low], 2)
+    assert found(pay="above") == ([high_yen, high], 2)
+    assert found(pay="below", country="DE") == ([low], 1)
+
+
 # Every endpoint
 
 ENDPOINTS = [
@@ -493,6 +535,8 @@ def test_invalid_filters_are_422(api: TestClient, endpoint: str, query: str) -> 
         ("outliers?page=99999999999999999999", "page"),
         ("outliers?page_size=0", "page_size"),
         ("outliers?page_size=101", "page_size"),
+        ("outliers?pay=all", "pay"),
+        ("outliers?pay=", "pay"),
     ],
 )
 def test_a_missing_or_invalid_choice_is_422(
