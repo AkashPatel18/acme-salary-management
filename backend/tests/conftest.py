@@ -138,7 +138,8 @@ INSERT INTO country (code, name, currency_code) VALUES
     ('JP', 'Japan', 'JPY'), ('DE', 'Germany', 'EUR');
 INSERT INTO department (id, name) VALUES (1, 'Sales'), (2, 'Engineering');
 INSERT INTO job_title (id, name) VALUES (1, 'Engineer'), (2, 'Accountant');
-INSERT INTO app_user (id, email, password_hash) VALUES (1, 'someone@acme.example', '');
+INSERT INTO app_user (id, email, password_hash) VALUES
+    (1, 'hr.manager@acme.example', '');
 """
 TABLES = "salary_record employee country currency department job_title app_user".split()
 
