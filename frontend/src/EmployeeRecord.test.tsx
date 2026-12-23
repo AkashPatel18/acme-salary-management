@@ -230,7 +230,7 @@ test('editing sends only name, department and title, and explains the rest', asy
   click('Edit')
 
   expect(await screen.findByRole('heading', { name: 'Edit Ana Lang' })).toHaveFocus()
-  expect(field('Department')).toHaveValue('2')
+  expect(await screen.findByLabelText(/^Department/)).toHaveValue('2')
   expect(field('Job title')).toHaveValue('3')
   for (const label of ['Employee code', 'Country', 'Hire date', 'Annual gross salary']) {
     expect(field(label)).toHaveAttribute('readonly')
@@ -254,7 +254,7 @@ test('cancelling an edit changes nothing and returns to the employee', async () 
   const changes = open('/employees/1', {})
   await screen.findByRole('heading', { name: 'Ana Lang' })
   click('Edit')
-  await screen.findByRole('heading', { name: 'Edit Ana Lang' })
+  await screen.findByLabelText(/^Full name/)
   type({ 'Full name': 'Someone' })
 
   click('Cancel')
@@ -276,7 +276,7 @@ test('after a change, the list never shows the old data', async () => {
   fireEvent.click(await screen.findByRole('link', { name: 'Ana Lang' }))
   await screen.findByRole('heading', { name: 'Ana Lang' })
   click('Edit')
-  await screen.findByRole('heading', { name: 'Edit Ana Lang' })
+  await screen.findByRole('button', { name: 'Save' })
   click('Save')
   await screen.findByText('Changes saved.')
 
