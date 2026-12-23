@@ -150,7 +150,7 @@ function LoadedEmployee({ employee, outdated, onRetry }: LoadedProps) {
   const navigate = useNavigate()
   // Shown once: a refresh must not say again that someone was added.
   useEffect(() => {
-    if (state?.message) navigate('.', { replace: true, state: { from: state.from } })
+    if (state?.message) navigate('.', { replace: true, state: { ...state, message: undefined } })
   }, [state, navigate])
 
   // Someone who has left has no button for a closed dialog to give the focus back to.

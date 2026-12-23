@@ -31,5 +31,6 @@ export interface SalaryRecord {
 export const employeeKey = (id?: string | number) =>
   id === undefined ? ['employee'] : ['employee', String(id)]
 
-/** What links pass along: the list's search and filters, and a confirmation to show. */
-export type PageState = { from?: string; message?: string } | null
+/** What links pass along: the search of the page they are on, whether that page is the
+ * insights or the list, and a confirmation to show. */
+export type PageState = { from?: string; insights?: boolean; message?: string } | null

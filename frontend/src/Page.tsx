@@ -12,14 +12,14 @@ interface Props {
 const HEADING = 'page-heading'
 
 /** For when a button or link disappears, which would take the keyboard focus with it. */
-export function focusHeading() {
-  document.getElementById(HEADING)?.focus()
+export function focusHeading(id = HEADING) {
+  document.getElementById(id)?.focus()
 }
 
-/** A page below the list: the way back, a heading, and a confirmation of the last change. */
+/** A page below the list or the insights: the way back, a heading, and a confirmation of the last change. */
 export default function Page({ title, message, children }: Props) {
   const state = useLocation().state as PageState
-  useEffect(focusHeading, [title])
+  useEffect(() => focusHeading(), [title])
   // Not when a message is cleared: that happens as a dialog opens and takes the focus.
   useEffect(() => {
     if (message) focusHeading()
@@ -28,8 +28,12 @@ export default function Page({ title, message, children }: Props) {
   return (
     <Stack spacing={2}>
       <Box>
-        <Link component={RouterLink} to={`/${state?.from ?? ''}`}>
-          Back to employees
+        {/* `from` can only fill in the search, so this never leads out of the app. */}
+        <Link
+          component={RouterLink}
+          to={{ pathname: state?.insights ? '/insights' : '/', search: state?.from }}
+        >
+          {state?.insights ? 'Back to insights' : 'Back to employees'}
         </Link>
       </Box>
       <Typography
