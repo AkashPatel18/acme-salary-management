@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { expect, test, vi } from 'vitest'
 import App from './App'
 import { pageOf, person, REFERENCE } from './test-data'
@@ -24,12 +24,16 @@ function open(url: string, answers: Answers) {
     if (init.method) changes.push({ request, body: JSON.parse(String(init.body)) })
     return all[request]()
   })
+  renderApp()
+  return changes
+}
+
+function renderApp() {
   render(
     <QueryClientProvider client={new QueryClient()}>
       <App />
     </QueryClientProvider>,
   )
-  return changes
 }
 
 function invalid(messages: Record<string, string>) {
@@ -139,8 +143,8 @@ test('adding someone sends what was typed, then shows and confirms it', async ()
         code: 'E7',
         name: 'Ana Lang',
         country: 'DE',
-        department: '2',
-        title: '3',
+        department: 2,
+        title: 3,
         hired_on: '2024-03-01',
         salary: '85000.10',
       },
@@ -229,8 +233,10 @@ test('a second click while saving sends nothing and keeps the focus', async () =
 })
 
 test('editing sends only name, department and title, and explains the rest', async () => {
+  let ana: object = ANA
   const changes = open('/employees/1', {
-    'PATCH /api/employees/1': () => Response.json({ ...ANA, name: 'Ana Koh' }),
+    'GET /api/employees/1': () => Response.json(ana),
+    'PATCH /api/employees/1': () => Response.json((ana = { ...ANA, name: 'Ana Koh' })),
   })
   await screen.findByRole('heading', { name: 'Ana Lang' })
 
@@ -252,7 +258,7 @@ test('editing sends only name, department and title, and explains the rest', asy
   expect(changes).toEqual([
     {
       request: 'PATCH /api/employees/1',
-      body: { name: 'Ana Koh', department: '2', title: '3' },
+      body: { name: 'Ana Koh', department: 2, title: 3 },
     },
   ])
 })
@@ -294,8 +300,12 @@ test('after a change, the list never shows the old data', async () => {
 })
 
 test('deactivating asks for the leaving date and warns that it is final', async () => {
+  let ana: object = ANA
   let answer = () => invalid({ deactivated_on: 'This date is in the future' })
-  const changes = open('/employees/1', { 'POST /api/employees/1/deactivate': () => answer() })
+  const changes = open('/employees/1', {
+    'GET /api/employees/1': () => Response.json(ana),
+    'POST /api/employees/1/deactivate': () => answer(),
+  })
   await screen.findByRole('heading', { name: 'Ana Lang' })
   click('Deactivate')
   const dialog = within(await screen.findByRole('dialog', { name: 'Deactivate Ana Lang?' }))
@@ -309,7 +319,7 @@ test('deactivating asks for the leaving date and warns that it is final', async 
   await vi.waitFor(() =>
     expect(field('Leaving date')).toHaveAccessibleDescription('This date is in the future'),
   )
-  answer = () => Response.json({ ...ANA, deactivated_on: '2025-06-30' })
+  answer = () => Response.json((ana = { ...ANA, deactivated_on: '2025-06-30' }))
   type({ 'Leaving date': '2025-06-30' })
   press(confirm)
 
@@ -323,4 +333,105 @@ test('deactivating asks for the leaving date and warns that it is final', async 
     { deactivated_on: '2099-01-01' },
     { deactivated_on: '2025-06-30' },
   ])
+})
+
+test('the confirmation of adding someone does not come back after a refresh', async () => {
+  open('/employees/new', { 'POST /api/employees': () => Response.json(ANA, { status: 201 }) })
+  await fillAddForm()
+  click('Add employee')
+  expect(await screen.findByText('Ana Lang was added.')).toBeInTheDocument()
+
+  cleanup()
+  renderApp()
+
+  expect(await screen.findByRole('heading', { name: 'Ana Lang' })).toBeInTheDocument()
+  expect(screen.queryByText('Ana Lang was added.')).not.toBeInTheDocument()
+})
+
+test('a jump in the history never leaves the form of one person open on another', async () => {
+  const bo = { ...ANA, id: 2, name: 'Bo Tan' }
+  open('/employees/1', {
+    'GET /api/employees': () => pageOf([bo]),
+    'GET /api/employees/2': () => Response.json(bo),
+  })
+  await screen.findByRole('heading', { name: 'Ana Lang' })
+  fireEvent.click(screen.getByRole('link', { name: 'Back to employees' }))
+  fireEvent.click(await screen.findByRole('link', { name: 'Bo Tan' }))
+  await screen.findByRole('heading', { name: 'Bo Tan' })
+  click('Edit')
+  expect(await screen.findByLabelText(/^Full name/)).toHaveValue('Bo Tan')
+
+  act(() => window.history.go(-2))
+
+  expect(await screen.findByRole('heading', { name: 'Ana Lang' })).toBeInTheDocument()
+  expect(screen.queryByLabelText(/^Full name/)).not.toBeInTheDocument()
+})
+
+test('a save also reaches an address that writes the id differently', async () => {
+  let ana: object = ANA
+  const get = () => Response.json(ana)
+  open('/employees/01', {
+    'GET /api/employees/01': get,
+    'PATCH /api/employees/1': () => Response.json((ana = { ...ANA, name: 'Ana Koh' })),
+  })
+  await screen.findByRole('heading', { name: 'Ana Lang' })
+  click('Edit')
+  await screen.findByRole('button', { name: 'Save' })
+
+  click('Save')
+
+  expect(await screen.findByRole('heading', { name: 'Ana Koh' })).toBeInTheDocument()
+})
+
+test('nothing closes the dialog while a deactivation is being sent', async () => {
+  let release = () => {}
+  const held = new Promise<void>((resolve) => (release = resolve))
+  open('/employees/1', {
+    'POST /api/employees/1/deactivate': async () => {
+      await held
+      return new Response('{}', { status: 500 })
+    },
+  })
+  await screen.findByRole('heading', { name: 'Ana Lang' })
+  click('Deactivate')
+  const dialog = await screen.findByRole('dialog')
+  type({ 'Leaving date': '2025-06-30' })
+  const confirm = within(dialog).getByRole('button', { name: 'Deactivate' })
+  press(confirm)
+  await act(() => new Promise((resolve) => setTimeout(resolve, 20)))
+
+  fireEvent.keyDown(confirm, { key: 'Escape' })
+  expect(confirm).toHaveFocus()
+  const cancel = within(dialog).getByRole('button', { name: 'Cancel' })
+  press(cancel)
+  await act(() => new Promise((resolve) => setTimeout(resolve, 300))) // the closing animation
+
+  expect(dialog).toBeInTheDocument()
+  expect(cancel).toHaveFocus()
+  release()
+  expect(await within(dialog).findByRole('alert')).toHaveTextContent('could not be saved')
+  click('Cancel') // now it works
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+})
+
+test('an edit cannot be cancelled while it is being saved', async () => {
+  let release = () => {}
+  const held = new Promise<void>((resolve) => (release = resolve))
+  open('/employees/1', {
+    'PATCH /api/employees/1': async () => {
+      await held
+      return new Response('{}', { status: 500 })
+    },
+  })
+  await screen.findByRole('heading', { name: 'Ana Lang' })
+  click('Edit')
+  await screen.findByRole('button', { name: 'Save' })
+
+  click('Save')
+  await act(() => new Promise((resolve) => setTimeout(resolve, 20)))
+  click('Cancel')
+
+  expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus()
+  release()
+  expect(await screen.findByRole('alert')).toHaveTextContent('could not be saved')
 })
