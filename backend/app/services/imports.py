@@ -64,13 +64,19 @@ def _unreadable(reason: str) -> InvalidFields:
 def _read_records(text: str) -> Iterator[tuple[int, list[str]]]:
     """Each record that is not blank, with the line it starts on."""
     text = text.removeprefix("\ufeff")  # Excel starts UTF-8 files with this mark
-    header = text.strip().partition("\n")[0]
+    header = "".join(text.strip().splitlines()[:1])
     # Excel separates with ; in countries that write a comma in decimal numbers. None of
     # the column names holds one, so the header shows which it is.
     separator = ";" if ";" in header else ","
     # newline="" keeps line breaks as they are, which the csv module asks for. strict
     # refuses a quote that is never closed, which would swallow the rest of the file.
-    reader = csv.reader(io.StringIO(text, newline=""), delimiter=separator, strict=True)
+    # Without skipinitialspace, quotes after a space would become part of the value.
+    reader = csv.reader(
+        io.StringIO(text, newline=""),
+        delimiter=separator,
+        skipinitialspace=True,
+        strict=True,
+    )
     while True:
         line = reader.line_num + 1  # a quoted value can continue on more lines
         try:
@@ -86,6 +92,8 @@ def _read_records(text: str) -> Iterator[tuple[int, list[str]]]:
 
 
 def _check_header(header: list[str]) -> None:
+    if "" in header:
+        raise _unreadable("A column has no name. Name it or remove it")
     if set(header) - set(COLUMNS):
         raise _unreadable(
             f"A column name is not known. Use only these: {', '.join(COLUMNS)}"
