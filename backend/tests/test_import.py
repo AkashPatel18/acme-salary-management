@@ -90,7 +90,7 @@ def test_a_preview_shows_who_would_be_added_and_saves_nothing(
         pytest.param(f"{HEADER},Code\n{ANA},E2", "more than once", id="repeated"),
         pytest.param(f'{HEADER}\n{ANA}\nE2,"Zedquux', "line 3", id="open quote"),
         pytest.param("\n".join([HEADER, *[ANA] * 1001]), "1,000", id="too many rows"),
-        pytest.param(HEADER + " " * 1_000_000, "1000000", id="too long"),
+        pytest.param(HEADER + " " * 300_000, "300000", id="too long"),
     ],
 )
 def test_a_file_that_cannot_be_read_gives_one_reason_and_saves_nothing(

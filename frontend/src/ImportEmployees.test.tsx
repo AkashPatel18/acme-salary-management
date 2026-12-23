@@ -125,7 +125,7 @@ test('another file clears the preview at once, and a late answer never shows', a
 })
 
 test.each([
-  { problem: 'too large', content: 'x'.repeat(1_000_001), message: 'larger than 1 MB' },
+  { problem: 'too large', content: 'x'.repeat(300_001), message: 'larger than 300 KB' },
   { problem: 'not UTF-8', content: new Uint8Array([0x4d, 0xfc, 0x6c]), message: 'UTF-8' },
 ])('a file that is $problem is refused without sending it', async ({ content, message }) => {
   const sent = open('/employees/import', {})
