@@ -271,6 +271,26 @@ test('a saved change whose new details fail to load warns that they may be old',
   expect(screen.queryByRole('alert')).not.toBeInTheDocument()
 })
 
+test('a history still loading when a change is saved does not hide that change', async () => {
+  const first = hold(() => historyOf(record('85000.00', '2025-01-01', 'current')))
+  const saved = record('90000.10', '2026-01-05', 'current')
+  let changed = false
+  open('/employees/1', {
+    [HISTORY]: () => (changed ? historyOf(saved) : first.answer()),
+    [CHANGE]: () => {
+      changed = true
+      return Response.json(saved, { status: 201 })
+    },
+  })
+  await openForm()
+
+  click('Save change')
+  await wait(50)
+  first.release()
+
+  expect(await table()).toHaveTextContent('90,000.10')
+})
+
 test('details that fail to load again do not close an open form', async () => {
   let ana = () => Response.json(ANA)
   open('/employees/1', { 'GET /api/employees/1': () => ana() })
