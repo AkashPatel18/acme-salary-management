@@ -19,6 +19,7 @@ import { ApiError, useApi } from './api'
 import { forgetLists } from './employee'
 import { formatDate, formatMoney, type Money } from './format'
 import Page, { focusHeading } from './Page'
+import { useReference } from './reference'
 import { SAVE } from './SaveForm'
 
 interface ValidRow {
@@ -34,11 +35,12 @@ interface ValidRow {
 
 interface InvalidRow {
   line: number
+  code: string // as in the file, empty if unknown
   errors: Record<string, string> // by column, or under "row" for the row as a whole
 }
 
 const LARGEST = 300_000 // bytes
-const SHOWN = 25
+const ALREADY_USED = 'This code is already used' // the API's reason, in services/imports.py
 const TEMPLATE = [
   'code,name,country,department,title,hired_on,salary',
   'NEW001,Robin Example,DE,Engineering,Engineer,2026-01-15,65000.00',
@@ -60,7 +62,9 @@ async function readText(file: File) {
   if (file.size > LARGEST) {
     throw new FileProblem('This file is larger than 300 KB. Split it into smaller files.')
   }
-  const bytes = await file.arrayBuffer()
+  const bytes = await file.arrayBuffer().catch(() => {
+    throw new FileProblem('This file cannot be read. It may have changed. Choose it again.')
+  })
   try {
     return new TextDecoder('utf-8', { fatal: true }).decode(bytes) // also drops Excel's mark
   } catch {
@@ -76,8 +80,9 @@ function fileProblem(error: Error) {
   }
 }
 
-const employees = (count: number) => `${count} ${count === 1 ? 'employee' : 'employees'}`
-const haveProblems = (count: number) => `${count} ${count === 1 ? 'has' : 'have'} problems`
+const number = (count: number) => count.toLocaleString('en')
+const employees = (count: number) => `${number(count)} ${count === 1 ? 'employee' : 'employees'}`
+const haveProblems = (count: number) => `${number(count)} ${count === 1 ? 'has' : 'have'} problems`
 
 function Problems({ rows }: { rows: InvalidRow[] }) {
   return (
@@ -85,13 +90,15 @@ function Problems({ rows }: { rows: InvalidRow[] }) {
       <TableHead>
         <TableRow>
           <TableCell align="right">Line</TableCell>
+          <TableCell>Code</TableCell>
           <TableCell sx={{ width: '100%' }}>Problems</TableCell>
         </TableRow>
       </TableHead>
       <TableBody>
-        {rows.map(({ line, errors }) => (
+        {rows.map(({ line, code, errors }) => (
           <TableRow key={line} sx={{ verticalAlign: 'top' }}>
             <TableCell align="right">{line}</TableCell>
+            <TableCell sx={{ overflowWrap: 'anywhere', minWidth: 90 }}>{code}</TableCell>
             <TableCell>
               {Object.entries(errors).map(([column, reason]) => (
                 <div key={column}>
@@ -109,42 +116,64 @@ function Problems({ rows }: { rows: InvalidRow[] }) {
 
 function People({ rows }: { rows: ValidRow[] }) {
   return (
-    <Box>
-      {/* The table scrolls sideways inside this box on a phone, so that the page does not. */}
-      <TableContainer tabIndex={0} role="region" aria-label="Employees to add">
-        <Table size="small" sx={{ whiteSpace: 'nowrap' }}>
-          <TableHead>
-            <TableRow>
-              <TableCell>Code</TableCell>
-              <TableCell>Name</TableCell>
-              <TableCell align="right">Salary</TableCell>
-              <TableCell>Country</TableCell>
-              <TableCell>Department</TableCell>
-              <TableCell>Job title</TableCell>
-              <TableCell>Hired</TableCell>
+    // The table scrolls inside this box, so that the page stays short and narrow.
+    <TableContainer
+      tabIndex={0}
+      role="region"
+      aria-label="Employees to add"
+      sx={{ maxHeight: 480 }}
+    >
+      <Table size="small" stickyHeader sx={{ whiteSpace: 'nowrap' }}>
+        <TableHead>
+          <TableRow>
+            <TableCell>Code</TableCell>
+            <TableCell>Name</TableCell>
+            <TableCell align="right">Salary</TableCell>
+            <TableCell>Country</TableCell>
+            <TableCell>Department</TableCell>
+            <TableCell>Job title</TableCell>
+            <TableCell>Hired</TableCell>
+          </TableRow>
+        </TableHead>
+        <TableBody>
+          {rows.map((row) => (
+            <TableRow key={row.line}>
+              <TableCell>{row.code}</TableCell>
+              <TableCell component="th" scope="row">
+                {row.name}
+              </TableCell>
+              <TableCell align="right">{formatMoney(row.salary)}</TableCell>
+              <TableCell>{row.country}</TableCell>
+              <TableCell>{row.department}</TableCell>
+              <TableCell>{row.title}</TableCell>
+              <TableCell>{formatDate(row.hired_on)}</TableCell>
             </TableRow>
-          </TableHead>
-          <TableBody>
-            {rows.slice(0, SHOWN).map((row) => (
-              <TableRow key={row.line}>
-                <TableCell>{row.code}</TableCell>
-                <TableCell component="th" scope="row">
-                  {row.name}
-                </TableCell>
-                <TableCell align="right">{formatMoney(row.salary)}</TableCell>
-                <TableCell>{row.country}</TableCell>
-                <TableCell>{row.department}</TableCell>
-                <TableCell>{row.title}</TableCell>
-                <TableCell>{formatDate(row.hired_on)}</TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </TableContainer>
-      {rows.length > SHOWN && (
-        <Typography sx={{ mt: 1 }}>And {rows.length - SHOWN} more.</Typography>
+          ))}
+        </TableBody>
+      </Table>
+    </TableContainer>
+  )
+}
+
+/** What the file may contain, as the API knows it. */
+function AcceptedValues() {
+  const { data, isError } = useReference()
+  const names = (rows: { name: string }[]) => rows.map(({ name }) => name).join(', ')
+
+  return (
+    <details>
+      <summary>Accepted countries, departments and job titles</summary>
+      {isError && <Typography>They could not be loaded.</Typography>}
+      {data && (
+        <Stack spacing={1} sx={{ mt: 1 }}>
+          <Typography>
+            Countries: {data.countries.map(({ code, name }) => `${code} (${name})`).join(', ')}
+          </Typography>
+          <Typography>Departments: {names(data.departments)}</Typography>
+          <Typography>Job titles: {names(data.titles)}</Typography>
+        </Stack>
       )}
-    </Box>
+    </details>
   )
 }
 
@@ -190,7 +219,9 @@ export default function ImportEmployees() {
     event.target.value = '' // so that the same file can be chosen again after a correction
   }
   function add() {
-    if (check.data && !isSaving()) save.mutate(check.data.body)
+    if (!check.data || isSaving()) return
+    // The button disappears, and would take the focus with it.
+    save.mutate(check.data.body, { onSuccess: () => focusHeading() })
   }
   /** For buttons that disappear, which would take the keyboard focus with them. */
   function andFocusHeading(action: () => void) {
@@ -211,11 +242,14 @@ export default function ImportEmployees() {
     )
   }
   function saveProblem(error: Error, file: File) {
-    if (error instanceof ApiError && error.status === 409) {
+    const answered = error instanceof ApiError
+    if (!answered || error.status === 409) {
       const checkAgain = andFocusHeading(() => checkFile(file))
       return (
         <Alert severity="error" action={<Button onClick={checkAgain}>Check again</Button>}>
-          Somebody else has just used a code from this file. Nothing was saved.
+          {answered
+            ? 'Somebody else has just used a code from this file. Nothing was saved.'
+            : 'No answer arrived, so the employees may have been added.'}
         </Alert>
       )
     }
@@ -236,7 +270,7 @@ export default function ImportEmployees() {
       const were = invalid.length === 1 ? 'was' : 'were'
       return invalid.length > 0 && `${haveProblems(invalid.length)} and ${were} not added`
     }
-    return check.data && `${valid.length} can be added, ${haveProblems(invalid.length)}`
+    return check.data && `${number(valid.length)} can be added, ${haveProblems(invalid.length)}`
   }
 
   return (
@@ -253,10 +287,14 @@ export default function ImportEmployees() {
         country, department, title, hired_on and salary.
       </Typography>
       <Typography>
-        Country is a two-letter code such as DE. Department and title are names used in this app.
-        Dates look like 2026-01-15. Salary is annual gross pay in the currency of the country, such
-        as 65000.00.
+        Country is a two-letter code such as DE. Dates look like 2026-01-15. Salary is annual gross
+        pay in the currency of the country, such as 65000.00.
       </Typography>
+      <Typography>
+        Excel may rewrite dates in your local format. Format the hired_on column as YYYY-MM-DD
+        before you save the file as &quot;CSV UTF-8&quot;.
+      </Typography>
+      <AcceptedValues />
       <Box>
         <Link
           href={`data:text/csv;charset=utf-8,${encodeURIComponent(TEMPLATE)}`}
@@ -285,6 +323,7 @@ export default function ImportEmployees() {
         {file && <Typography sx={{ overflowWrap: 'anywhere' }}>{file.name}</Typography>}
       </Stack>
       {check.isPending && <LinearProgress aria-label="Checking the file" />}
+      {save.isPending && <LinearProgress aria-label="Saving" />}
       {check.error && file && checkProblem(check.error, file)}
       <Typography role="status">{summary()}</Typography>
       {save.error && file && saveProblem(save.error, file)}
@@ -294,6 +333,9 @@ export default function ImportEmployees() {
             Add {employees(valid.length)}
           </Button>
         </Box>
+      )}
+      {invalid.some(({ errors }) => errors.code === ALREADY_USED) && (
+        <Typography>People who were already added can be ignored.</Typography>
       )}
       {invalid.length > 0 && <Problems rows={invalid} />}
       {valid.length > 0 && <People rows={valid} />}
