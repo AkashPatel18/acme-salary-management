@@ -32,7 +32,7 @@ export default function LoginForm() {
       sx={{ maxWidth: 360, mx: 'auto' }}
       onSubmit={(event) => {
         event.preventDefault()
-        login.mutate()
+        if (!login.isPending) login.mutate()
       }}
     >
       {login.isError && <Alert severity="error">{explain(login.error)}</Alert>}
@@ -52,7 +52,8 @@ export default function LoginForm() {
         value={password}
         onChange={(event) => setPassword(event.target.value)}
       />
-      <Button type="submit" variant="contained" disabled={login.isPending}>
+      {/* Not `disabled`, which would lose the keyboard focus. */}
+      <Button type="submit" variant="contained" aria-disabled={login.isPending}>
         Sign in
       </Button>
     </Stack>
