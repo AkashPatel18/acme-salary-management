@@ -33,6 +33,9 @@ def create_app(
         title="ACME Salary Management",
         lifespan=lifespan,
         openapi_url=None,  # also turns off the docs pages: the schema is not public
+        # FastAPI reads the body before the session is checked. Without a limit, anybody
+        # could use up the memory with one large request.
+        max_body_size=64_000,  # in bytes
     )
     app.state.engine = engine
     app.state.clock = clock
