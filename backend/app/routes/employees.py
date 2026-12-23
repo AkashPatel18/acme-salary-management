@@ -1,9 +1,11 @@
+import re
 from datetime import date
 from decimal import Decimal
 from typing import Annotated
 
 from fastapi import APIRouter, Query
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field
+from pydantic_core import PydanticCustomError
 
 from app.repositories import employees as repository
 from app.repositories.employees import Filters, Sort, Status
@@ -19,15 +21,28 @@ Text = Annotated[str, Query(max_length=100, pattern="^[^\x00\ufffd]*$")]
 Id = Annotated[int, Field(ge=1, le=2**31 - 1)]  # the range of a PostgreSQL integer
 
 
+BodyId = Annotated[Id, Field(strict=True)]  # a number in JSON, not "1" or true
+
+
+def _only_iso_text(value: object) -> object:
+    """Pydantic alone would also read numbers as seconds since 1970."""
+    if isinstance(value, str) and re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value):
+        return value
+    raise PydanticCustomError("date_format", "Enter a date as YYYY-MM-DD")
+
+
+Day = Annotated[date, BeforeValidator(_only_iso_text)]
+
+
 class NewEmployee(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     code: str
     name: str
     country: Annotated[str, Field(pattern="^[A-Z]{2}$")]
-    department: Id
-    title: Id
-    hired_on: date
+    department: BodyId
+    title: BodyId
+    hired_on: Day
     salary: str  # a number in JSON would pass through a float
 
 
@@ -37,14 +52,14 @@ class EmployeeEdit(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     name: str | None = None
-    department: Id | None = None
-    title: Id | None = None
+    department: BodyId | None = None
+    title: BodyId | None = None
 
 
 class Deactivation(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    deactivated_on: date
+    deactivated_on: Day
 
 
 class Row(BaseModel):
@@ -101,7 +116,7 @@ def list_employees(
     page: Annotated[int, Query(ge=1, le=1_000_000)] = 1,
     page_size: Annotated[int, Query(ge=1, le=100)] = 25,
 ) -> EmployeePage:
-    filters = Filters(q.strip(), country, department, title, status)
+    filters = Filters(q, country, department, title, status)
     return employees.list_employees(db, filters, sort, page, page_size, now.date())
 
 
@@ -132,6 +147,4 @@ def edit_employee(
 def deactivate_employee(
     employee_id: Id, body: Deactivation, db: Db, now: Now
 ) -> EmployeeDetails:
-    return employees.deactivate_employee(
-        db, employee_id, body.deactivated_on, now.date()
-    )
+    return employees.deactivate_employee(db, employee_id, body.deactivated_on, now)

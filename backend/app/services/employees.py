@@ -1,9 +1,9 @@
 """Rules for employees. Callers pass in today's date; nothing here reads the clock."""
 
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 from typing import Any
-from unicodedata import category
+from unicodedata import category, normalize
 
 from sqlalchemy import Connection, Row
 
@@ -14,6 +14,7 @@ from app.services.errors import Conflict, InvalidFields, NotFound
 from app.services.money import Money, parse_amount, to_money
 
 EARLIEST_HIRE = date(1950, 1, 1)  # anything before this is a typing mistake
+EARLIEST_TIME_ZONE = timezone(timedelta(hours=14))  # where each day begins first
 
 
 @dataclass(frozen=True)
@@ -43,6 +44,12 @@ class EmployeePage:
     page_size: int
 
 
+def _tidy(text: str) -> str:
+    """Trimmed, and with one spelling for letters such as é that can be typed two ways.
+    Names and searches both use it, so that they match."""
+    return normalize("NFC", text.strip())
+
+
 def _to_summary(row: Row[*tuple[Any, ...]]) -> EmployeeSummary:
     return EmployeeSummary(
         id=row.id,
@@ -67,6 +74,7 @@ def list_employees(
     page_size: int,
     today: date,
 ) -> EmployeePage:
+    filters = filters._replace(q=_tidy(filters.q))
     rows = employees.find_employees(
         connection,
         filters,
@@ -96,30 +104,38 @@ def get_employee(
     )
 
 
+def _is_unwanted(character: str) -> bool:
+    if character in "\u200c\u200d":  # invisible, but names in some scripts need them
+        return False
+    # Control and other invisible characters, broken ones, and line and paragraph
+    # separators. \ufffd is what is left of a character that software could not read.
+    return (
+        category(character) in {"Cc", "Cf", "Cs", "Zl", "Zp"} or character == "\ufffd"
+    )
+
+
 # The checks below add to `errors`, so that every mistake is reported at once.
 def _check_name(errors: dict[str, str], name: str) -> str:
-    name = name.strip()
+    name = _tidy(name)
     if not any(map(str.isalnum, name)):
         errors["name"] = "Enter a name"
     elif len(name) > 100:
         errors["name"] = "Use at most 100 characters"
-    # Control characters, broken characters, and line and paragraph separators.
-    # \ufffd is what software leaves behind when it could not read a character.
-    elif any(category(c) in {"Cc", "Cs", "Zl", "Zp"} or c == "\ufffd" for c in name):
-        errors["name"] = "Remove the line breaks or unreadable characters"
+    elif any(map(_is_unwanted, name)):
+        errors["name"] = "Remove the line breaks, invisible or unreadable characters"
     return name
 
 
 def _check_code(errors: dict[str, str], code: str) -> str:
-    # One spelling for each code lets the unique constraint ignore case.
-    code = code.strip().upper()
+    code = code.strip()
     if not any(map(str.isalnum, code)):
         errors["code"] = "Enter a code"
     elif len(code) > 20:
         errors["code"] = "Use at most 20 characters"
     elif not (code.isascii() and code.isprintable()):
         errors["code"] = "Use only the letters A to Z, digits and simple symbols"
-    return code
+    # One spelling for each code lets the unique constraint ignore case.
+    return code.upper()
 
 
 def _check_job(
@@ -153,6 +169,9 @@ def add_employee(
     _check_job(connection, errors, department, title)
     if hired_on < EARLIEST_HIRE:
         errors["hired_on"] = "Enter a date from 1950 onwards"
+    # Compared in parts, because a year after 29 February is not a date.
+    if (hired_on.year - 1, hired_on.month, hired_on.day) > today.timetuple()[:3]:
+        errors["hired_on"] = "Enter a date at most one year from today"
     currency = employees.find_country_currency(connection, country)
     if currency is None:
         errors["country"] = "Choose a country from the list"
@@ -217,12 +236,15 @@ def edit_employee(
 
 
 def deactivate_employee(
-    connection: Connection, employee_id: int, last_day: date, today: date
+    connection: Connection, employee_id: int, last_day: date, now: datetime
 ) -> EmployeeDetails:
+    today = now.date()
     employee = get_employee(connection, employee_id, today)
     if last_day < employee.hired_on:
         raise InvalidFields({"deactivated_on": "This is before the hire date"})
-    if last_day > today:
+    # In UTC it can still be yesterday for the user or the person leaving. So accept
+    # any date that has begun somewhere on Earth. Salaries still follow the UTC date.
+    if last_day > now.astimezone(EARLIEST_TIME_ZONE).date():
         raise InvalidFields({"deactivated_on": "This date is in the future"})
     if not employees.deactivate_employee(connection, employee_id, last_day):
         raise Conflict("This person has already left")
