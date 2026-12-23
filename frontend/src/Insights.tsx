@@ -22,7 +22,7 @@ import { Filter, PeopleFilters } from './EmployeeFilters'
 import { formatDate, formatMoney, type Money } from './format'
 import PagedList, { type PageOf } from './PagedList'
 import { focusHeading } from './Page'
-import { useReference } from './reference'
+import { useReference, type Reference } from './reference'
 
 interface Summary {
   headcount: number
@@ -415,6 +415,19 @@ export default function Insights() {
   // The link that led here is on another page now, and so was the keyboard focus.
   useEffect(() => focusHeading('insights'), [])
 
+  // The select boxes would show "All" for a value that is not among their options.
+  function hasUnknownFilter({ countries, departments, titles }: Reference) {
+    const known = {
+      country: countries.map(({ code }) => code),
+      department: departments.map(({ id }) => String(id)),
+      title: titles.map(({ id }) => String(id)),
+    }
+    return Object.entries(known).some(([name, values]) => {
+      const value = searchParams.get(name)
+      return value && !values.includes(value)
+    })
+  }
+
   function clear() {
     setSearchParams({})
     focusHeading('insights') // the button disappears
@@ -444,6 +457,11 @@ export default function Insights() {
       {reference.isError && (
         <Alert severity="error" action={<Button onClick={retry}>Try again</Button>}>
           The filters could not be loaded.
+        </Alert>
+      )}
+      {reference.data && hasUnknownFilter(reference.data) && (
+        <Alert severity="error">
+          This address has a filter that does not exist. Clear the filters.
         </Alert>
       )}
       <Totals />
