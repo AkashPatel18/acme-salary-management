@@ -216,11 +216,15 @@ test('no match says so and offers to clear the filters', async () => {
   open('/?q=zzz&country=DE', (params) => (params.has('q') ? pageOf([]) : echo(params)))
   expect(await screen.findByText('No employees match.')).toBeInTheDocument()
 
-  fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }))
+  const clear = screen.getByRole('button', { name: 'Clear filters' })
+  clear.focus()
+  fireEvent.click(clear)
 
   expect(await screen.findByText('[]')).toBeInTheDocument()
   expect(screen.getByLabelText('Search by name or code')).toHaveValue('')
   expect(window.location.search).toBe('')
+  // The button has gone, and would have taken the keyboard focus with it.
+  expect(screen.getByRole('heading', { name: 'Employees' })).toHaveFocus()
 })
 
 test('a page past the end offers the first page', async () => {
