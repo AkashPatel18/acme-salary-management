@@ -18,7 +18,10 @@ interface Props<Saved> {
   onSaved: (saved: Saved) => void
   onCancel?: () => void
   /** Draws the fields. `field` connects a TextField to its value and its error. */
-  children: (field: (name: string, label: string) => TextFieldProps, values: Values) => ReactNode
+  children: (
+    field: (name: string, label: string) => TextFieldProps,
+    values: Values,
+  ) => ReactNode
 }
 
 /** The message for each invalid field, or nothing if no field is to blame. */
@@ -44,6 +47,8 @@ export default function SaveForm<Saved extends { id: number } = EmployeeDetails>
     form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()
   }, [errors])
 
+  // All of them, because /employees/01 has its own copy of employee 1.
+  const refreshEmployees = () => queryClient.invalidateQueries({ queryKey: employeeKey() })
   const save = useMutation({
     mutationKey: SAVE,
     networkMode: 'always', // offline, fail at once instead of waiting with the form locked
@@ -55,11 +60,15 @@ export default function SaveForm<Saved extends { id: number } = EmployeeDetails>
     onSuccess: async (saved) => {
       // Only an employee has a code. A salary record must not be stored as an employee.
       if ('code' in saved) queryClient.setQueryData(employeeKey(saved.id), saved)
-      queryClient.removeQueries({ queryKey: ['employees'] })
-      // All of them, because /employees/01 has its own copy of employee 1.
-      await queryClient.invalidateQueries({ queryKey: employeeKey() })
+      // Forgets every list, and loads again the one on screen if the user has gone back.
+      queryClient.resetQueries({ queryKey: ['employees'] })
+      await refreshEmployees()
     },
-    onError: (error) => setErrors(fieldErrors(error, conflictField)),
+    onError: (error) => {
+      setErrors(fieldErrors(error, conflictField))
+      // The page is out of date, for example because the person has left.
+      if (error instanceof ApiError && error.status === 409) refreshEmployees()
+    },
   })
 
   function submit(event: FormEvent) {

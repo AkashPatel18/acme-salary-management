@@ -18,7 +18,7 @@ import { ApiError, useApi } from './api'
 import { employeeKey, type EmployeeDetails, type PageState, type SalaryRecord } from './employee'
 import EmployeeForm from './EmployeeForm'
 import { formatDate, formatSalary } from './format'
-import Page, { NotFound } from './Page'
+import Page, { focusHeading, NotFound } from './Page'
 import { useReference } from './reference'
 import SalaryHistory from './SalaryHistory'
 import SaveForm, { SAVE } from './SaveForm'
@@ -136,7 +136,13 @@ function ChangeSalaryDialog({ employee, onSaved, onCancel }: DialogProps) {
   )
 }
 
-function LoadedEmployee({ employee }: { employee: EmployeeDetails }) {
+interface LoadedProps {
+  employee: EmployeeDetails
+  outdated: boolean // loading them again has failed
+  onRetry: () => void
+}
+
+function LoadedEmployee({ employee, outdated, onRetry }: LoadedProps) {
   const state = useLocation().state as PageState
   const [message, setMessage] = useState(state?.message)
   const [open, setOpen] = useState<'edit' | 'salary' | 'deactivate' | null>(null)
@@ -146,6 +152,11 @@ function LoadedEmployee({ employee }: { employee: EmployeeDetails }) {
   useEffect(() => {
     if (state?.message) navigate('.', { replace: true, state: { from: state.from } })
   }, [state, navigate])
+
+  // Someone who has left has no button for a closed dialog to give the focus back to.
+  useEffect(() => {
+    if (employee.deactivated_on && !open) focusHeading()
+  }, [employee.deactivated_on, open])
 
   function start(what: 'edit' | 'salary' | 'deactivate') {
     setOpen(what)
@@ -173,6 +184,11 @@ function LoadedEmployee({ employee }: { employee: EmployeeDetails }) {
   }
   return (
     <Page title={employee.name} message={message}>
+      {outdated && (
+        <Alert severity="warning" action={<Button onClick={onRetry}>Try again</Button>}>
+          The latest details could not be loaded. These may be out of date.
+        </Alert>
+      )}
       <Details employee={employee} />
       <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
         <Button variant="contained" onClick={() => start('edit')}>
@@ -217,8 +233,21 @@ export default function EmployeePage() {
     retry: false,
   })
 
-  // The key starts afresh for another person, so that no open form carries over.
-  if (employee.data) return <LoadedEmployee key={employee.data.id} employee={employee.data} />
+  function retry() {
+    employee.refetch()
+    focusHeading()
+  }
+
+  if (employee.data) {
+    return (
+      <LoadedEmployee
+        key={employee.data.id} // starts afresh for another person, without an open form
+        employee={employee.data}
+        outdated={employee.isError}
+        onRetry={retry}
+      />
+    )
+  }
   if (!employee.isError) return <CircularProgress aria-label="Loading" />
   // 422 means that the address does not hold a number.
   if (employee.error instanceof ApiError && [404, 422].includes(employee.error.status)) {
