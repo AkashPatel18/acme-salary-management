@@ -189,7 +189,11 @@ def test_an_invalid_field_is_named_and_its_value_is_not_repeated(
     value: Any,
 ) -> None:
     # Python's own JSON, because the client refuses to send half a character.
-    response = api.post("/api/employees", content=json.dumps(NEW | {field: value}))
+    response = api.post(
+        "/api/employees",
+        content=json.dumps(NEW | {field: value}),
+        headers={"content-type": "application/json"},
+    )
 
     assert invalid_fields(response) == [field]
     if len(str(value).strip()) > 2:
