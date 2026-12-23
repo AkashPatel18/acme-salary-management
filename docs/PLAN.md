@@ -16,7 +16,7 @@
 - Two runs from empty give identical data; running it again does not create duplicates.
 - Pay varies believably by country and title, with a few deliberate outliers.
 
-## [ ] S3 Login (full)
+## [x] S3 Login (full)
 - Valid login sets the cookie; wrong email and wrong password give the same error.
 - Expired or logged-out sessions are rejected. Repeated failures return 429.
 - A test covers every endpoint: no session gives 401, except health and login.
