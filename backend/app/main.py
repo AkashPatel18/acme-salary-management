@@ -9,7 +9,7 @@ from fastapi.responses import JSONResponse
 
 from app.db import MAX_CONNECTIONS, build_engine
 from app.frontend import serve_frontend
-from app.routes import auth, health
+from app.routes import auth, employees, health
 from app.routes.dependencies import require_user
 from app.services.login_limiter import LoginLimiter
 from app.settings import Settings
@@ -61,6 +61,7 @@ def create_app(
     app.include_router(auth.public_router, prefix="/api")
     private = APIRouter(prefix="/api", dependencies=[Depends(require_user)])
     private.include_router(auth.router)
+    private.include_router(employees.router)
     app.include_router(private)
 
     serve_frontend(app, settings.static_dir)
