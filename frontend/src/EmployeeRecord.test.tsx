@@ -1,65 +1,7 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen, within } from '@testing-library/react'
 import { expect, test, vi } from 'vitest'
-import App from './App'
-import { pageOf, person, REFERENCE } from './test-data'
-
-const ANA = person('Ana Lang', { department_id: 2, title_id: 3 })
-
-type Answers = Record<string, () => Response | Promise<Response>>
-
-/** Opens the app, signed in. `answers` maps requests, such as "GET /api/employees/1". */
-function open(url: string, answers: Answers) {
-  window.history.replaceState(null, '', url)
-  const changes: { request: string; body: unknown }[] = []
-  const all: Answers = {
-    'GET /api/auth/me': () => Response.json({ email: 'hr.manager@acme.example' }),
-    'GET /api/reference': () => Response.json(REFERENCE),
-    'GET /api/employees/1': () => Response.json(ANA),
-    ...answers,
-  }
-  vi.stubGlobal('fetch', async (path: string, init: RequestInit = {}) => {
-    const request = `${init.method ?? 'GET'} ${path.split('?')[0]}`
-    if (!all[request]) throw new Error(`Unexpected request: ${request}`)
-    if (init.method) changes.push({ request, body: JSON.parse(String(init.body)) })
-    return all[request]()
-  })
-  renderApp()
-  return changes
-}
-
-function renderApp() {
-  render(
-    <QueryClientProvider client={new QueryClient()}>
-      <App />
-    </QueryClientProvider>,
-  )
-}
-
-function invalid(messages: Record<string, string>) {
-  const detail = Object.entries(messages).map(([field, msg]) => ({
-    type: 'value_error',
-    loc: ['body', field],
-    msg,
-  }))
-  return Response.json({ detail }, { status: 422 })
-}
-
-const field = (label: string) => screen.getByLabelText(new RegExp(`^${label}`))
-
-/** Clicking a button also moves the focus to it in a browser, but not in jsdom. */
-function press(button: HTMLElement) {
-  button.focus()
-  fireEvent.click(button)
-}
-
-const click = (name: string) => press(screen.getByRole('button', { name }))
-
-function type(values: Record<string, string>) {
-  for (const [label, value] of Object.entries(values)) {
-    fireEvent.change(field(label), { target: { value } })
-  }
-}
+import { ANA, click, field, invalid, open, press, renderApp, type } from './test-app'
+import { pageOf, person } from './test-data'
 
 const TYPED = {
   'Employee code': 'E7',
