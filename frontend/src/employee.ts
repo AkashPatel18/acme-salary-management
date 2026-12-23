@@ -1,3 +1,4 @@
+import type { QueryClient } from '@tanstack/react-query'
 import type { Money } from './format'
 
 export interface Employee {
@@ -30,6 +31,13 @@ export interface SalaryRecord {
 /** Under this key the cache holds one employee, or without an id, all of them. */
 export const employeeKey = (id?: string | number) =>
   id === undefined ? ['employee'] : ['employee', String(id)]
+
+/** For after a save. Forgets every list and insight, and loads again the one on screen if
+ * the user has gone back. */
+export function forgetLists(queryClient: QueryClient) {
+  queryClient.resetQueries({ queryKey: ['employees'] })
+  queryClient.resetQueries({ queryKey: ['insights'] })
+}
 
 /** What links pass along: the search of the page they are on, whether that page is the
  * insights or the list, and a confirmation to show. */

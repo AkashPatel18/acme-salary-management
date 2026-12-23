@@ -2,7 +2,7 @@ import { Alert, Button, Stack, type TextFieldProps } from '@mui/material'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { ApiError, useApi } from './api'
-import { employeeKey, type EmployeeDetails } from './employee'
+import { employeeKey, forgetLists, type EmployeeDetails } from './employee'
 
 type Values = Record<string, string>
 
@@ -64,9 +64,7 @@ export default function SaveForm<Saved extends { id: number } = EmployeeDetails>
     onSuccess: async (saved) => {
       // Only an employee has a code. A salary record must not be stored as an employee.
       if ('code' in saved) queryClient.setQueryData(employeeKey(saved.id), saved)
-      // Forgets every list and insight, and loads again the one on screen if the user has gone back.
-      queryClient.resetQueries({ queryKey: ['employees'] })
-      queryClient.resetQueries({ queryKey: ['insights'] })
+      forgetLists(queryClient)
       await refreshEmployees()
     },
     onError: (error) => {
