@@ -4,7 +4,7 @@ Status: approved before any code was written.
 
 | # | Decision | Why | Cost |
 |---|---|---|---|
-| 1 | PostgreSQL rather than SQLite | Built-in median (`percentile_cont`), exact `NUMERIC`, data survives redeploys | Local setup and tests need a database server |
+| 1 | PostgreSQL rather than SQLite | Exact `NUMERIC` arithmetic, medians worked out in SQL, data survives redeploys | Local setup and tests need a database server |
 | 2 | Salary is an append-only list of dated records | History, corrections and future raises without overwriting anything | "Current salary" must be worked out in each query |
 | 3 | On the same date, the last record entered wins | HR can correct a mistake while the original stays visible | Two entries for one date need a clear label in the UI |
 | 4 | Decimal amounts, sent as strings | No rounding errors, including in JavaScript | The frontend formats strings and does no arithmetic |
@@ -27,6 +27,7 @@ Status: approved before any code was written.
 | 21 | Salaries with too many decimals are refused, not rounded | The app must not change what someone typed | The user has to correct it |
 | 22 | A salary change locks the employee until it is saved | It cannot slip past a deactivation, and two changes at once are saved in a clear order | Changes for one person wait for each other, for milliseconds |
 | 23 | Append-only is enforced by the app and its tests, not by the database | The app is the only writer, and it connects as the owner of the tables | Someone with direct database access could still edit history. Add a restricted database user before real use |
+| 24 | The median does not use PostgreSQL's `percentile_cont` | It returns a floating-point number, which can be wrong by a cent on large amounts | Slightly longer SQL |
 
 ## Performance
 10,000 employees is small for PostgreSQL. The real risks are one query per row, sending every row to the browser, and working out current salaries inefficiently. Plan: paginate, aggregate in SQL, and add the index described in `ARCHITECTURE.md`. Text search starts as a simple `ILIKE`; an extra index is added only if measurements call for it.
