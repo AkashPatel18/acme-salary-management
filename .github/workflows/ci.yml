@@ -65,3 +65,11 @@ jobs:
           curl --fail --silent --show-error --retry 15 --retry-delay 2 --retry-all-errors \
             http://localhost:8000/api/health || { docker compose logs; exit 1; }
           curl --fail --silent --show-error http://localhost:8000/ | grep '<div id="root">'
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Use the running image in a real browser
+        working-directory: frontend
+        run: npm ci && npm run e2e
