@@ -14,8 +14,12 @@ function renderApp({ signedIn = false, refuseLoginWith = 401 } = {}) {
 
   async function answer(path: string, init: RequestInit = {}): Promise<Response> {
     switch (`${init.method ?? 'GET'} ${path}`) {
-      case 'GET /api/health':
-        return Response.json({ status: 'ok', database: 'ok' })
+      case 'GET /api/employees?':
+        return api.signedIn
+          ? Response.json({ items: [], total: 0, page: 1, page_size: 25 })
+          : Response.json({ detail: 'Not signed in' }, { status: 401 })
+      case 'GET /api/reference':
+        return Response.json({ countries: [], departments: [], titles: [], currencies: [] })
       case 'GET /api/auth/me':
         return api.signedIn
           ? Response.json({ email: EMAIL })
