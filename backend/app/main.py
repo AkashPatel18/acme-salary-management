@@ -21,9 +21,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app = FastAPI(
         title="ACME Salary Management",
         lifespan=lifespan,
-        docs_url="/api/docs",
-        redoc_url=None,
-        openapi_url="/api/openapi.json",
+        openapi_url=None,  # also turns off the docs pages: the schema is not public
     )
     app.state.engine = engine
     app.include_router(health.router, prefix="/api")

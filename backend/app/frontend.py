@@ -12,16 +12,21 @@ ALL_METHODS = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]
 class FrontendFiles(StaticFiles):
     """Serve built files, and index.html for any path that is a page in the React app.
 
-    StaticFiles itself refuses paths that lead outside its directory.
+    Asset names change with every build, so index.html must be rechecked each time,
+    and a missing asset must be a 404 rather than a page of HTML. StaticFiles itself
+    refuses paths that lead outside its directory.
     """
 
     async def get_response(self, path: str, scope: Scope) -> Response:
         try:
-            return await super().get_response(path, scope)
+            response = await super().get_response(path, scope)
         except StarletteHTTPException as error:
-            if error.status_code != 404:
+            if error.status_code != 404 or path.startswith("assets/"):
                 raise
-            return await super().get_response("index.html", scope)
+            response = await super().get_response("index.html", scope)
+        if response.headers.get("content-type", "").startswith("text/html"):
+            response.headers["cache-control"] = "no-cache"
+        return response
 
 
 def serve_frontend(app: FastAPI, static_dir: Path) -> None:
