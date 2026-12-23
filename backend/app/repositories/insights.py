@@ -180,7 +180,11 @@ def find_outliers(
     """One page, furthest from the median first."""
     outlier = _outliers(filters, rule, today).subquery("outlier")
     # A share of the median, because distances in different currencies do not compare.
-    distance = func.abs(outlier.c.amount - outlier.c.median) / outlier.c.median
+    # PostgreSQL cuts off endless decimals such as 1.333... at a length that depends on
+    # the numbers. Rounding makes equal shares equal again, so that the id decides.
+    distance = func.round(
+        func.abs(outlier.c.amount - outlier.c.median) / outlier.c.median, 10
+    )
     return connection.execute(
         select(
             Employee.id,
