@@ -1,5 +1,5 @@
 import { Alert, Box, Link, Stack, Typography } from '@mui/material'
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, type ReactNode } from 'react'
 import { Link as RouterLink, useLocation } from 'react-router'
 import type { PageState } from './employee'
 
@@ -9,12 +9,21 @@ interface Props {
   children?: ReactNode
 }
 
+const HEADING = 'page-heading'
+
+/** For when a button or link disappears, which would take the keyboard focus with it. */
+export function focusHeading() {
+  document.getElementById(HEADING)?.focus()
+}
+
 /** A page below the list: the way back, a heading, and a confirmation of the last change. */
 export default function Page({ title, message, children }: Props) {
   const state = useLocation().state as PageState
-  const heading = useRef<HTMLHeadingElement>(null)
-  // The link or button that led here is gone, and would take the keyboard focus with it.
-  useEffect(() => heading.current?.focus(), [title, message])
+  useEffect(focusHeading, [title])
+  // Not when a message is cleared: that happens as a dialog opens and takes the focus.
+  useEffect(() => {
+    if (message) focusHeading()
+  }, [message])
 
   return (
     <Stack spacing={2}>
@@ -26,7 +35,7 @@ export default function Page({ title, message, children }: Props) {
       <Typography
         variant="h5"
         component="h2"
-        ref={heading}
+        id={HEADING}
         tabIndex={-1}
         sx={{ outline: 'none', overflowWrap: 'anywhere' }}
       >
