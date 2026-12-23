@@ -20,28 +20,19 @@ cp .env.example .env
 
 ## Run
 ```sh
-cd backend
-uv run uvicorn app.main:create_app --factory --port 8000
+(cd backend && uv run uvicorn app.main:create_app --factory --port 8000)
 ```
 
-Open http://localhost:8000. API docs are at http://localhost:8000/api/docs.
+Open http://localhost:8000.
 
 To work on the frontend with live reload, keep that running, run `npm run dev` in `frontend/`, and open http://localhost:5173.
 
 ## Test
-```sh
-cd backend
-uv run pytest -q
-uv run ruff check .
-uv run mypy app
-```
+From the repository root:
 
 ```sh
-cd frontend
-npm test -- --run
-npm run lint
-npm run typecheck
-npm run build
+(cd backend && uv run pytest -q && uv run ruff check . && uv run ruff format --check . && uv run mypy app)
+(cd frontend && npm test -- --run && npm run lint && npm run typecheck && npm run build)
 ```
 
 Backend tests use `salary_test` and refuse any database whose name does not end in `_test`.

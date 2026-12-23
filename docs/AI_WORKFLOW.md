@@ -12,3 +12,4 @@ Claude Code is the orchestrator. It plans with me and delegates to four agents d
 | Workflow | The first design ran every slice through three handoffs | Kept the full loop for login, salary changes and insights; the rest use a lighter loop |
 | Scope | The first plan had no login | Added login with two roles |
 | Planning | AI drafted the requirements, architecture, decisions and slices | Approved as drafted; chose Render for hosting |
+| S1 review | The reviewer agent found that CI could pass with no UI in the image, missing assets returned a 200 page, and the API schema was public | Fixed all three, with failing tests first for the two in the backend |
