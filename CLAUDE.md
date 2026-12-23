@@ -15,7 +15,7 @@ Read `docs/REQUIREMENTS.md` and your slice in `docs/PLAN.md` before changing any
 ## Architecture rules
 - Routes parse, authorise and respond. Business rules live in services. SQL lives in repositories.
 - Search, filtering, sorting, pagination and aggregation run in the database.
-- Every endpoint except health and login requires a session. The API enforces roles; hiding buttons is not enough.
+- Every endpoint except health and login requires a session. The API enforces this; hiding pages is not enough. There is one role, HR Manager.
 - Business logic takes "today" as an argument and never reads the clock itself.
 
 ## Money rules

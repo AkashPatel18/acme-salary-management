@@ -3,7 +3,7 @@
 - **Full loop** (S3, S6, S7): tester, developer, reviewer, browser check.
 - **Light loop** (S2, S4, S5, S8): developer writes the failing test first, reviewer, browser check where there is UI.
 - After two failed review rounds, stop and ask the owner.
-- If time is short, cut S8, then outliers in S7. Never cut tests, role checks or deployment.
+- If time is short, cut S8, then outliers in S7. Never cut tests, access checks or deployment.
 
 ## [x] S1 Foundation (devops, then reviewer)
 - `/api/health` reports app and database status; the React shell loads from the same origin.
@@ -16,10 +16,11 @@
 - Two runs from empty give identical data; running it again does not create duplicates.
 - Pay varies believably by country and title, with a few deliberate outliers.
 
-## [ ] S3 Login and roles (full)
+## [ ] S3 Login (full)
 - Valid login sets the cookie; wrong email and wrong password give the same error.
 - Expired or logged-out sessions are rejected. Repeated failures return 429.
-- A test covers every endpoint: no session gives 401, and a Viewer calling a Manager action gets 403.
+- A test covers every endpoint: no session gives 401, except health and login.
+- The page shows the login form until signed in, and returns to it when the session ends.
 
 ## [ ] S4 Employee list (light)
 - Search by name or code; filters combine; sorting is stable across pages.
@@ -28,7 +29,7 @@
 
 ## [ ] S5 Employee record (light)
 - Add with a starting salary, edit, deactivate. Duplicate code gives 409.
-- Invalid input shows a message beside the field. A Viewer sees no edit actions.
+- Invalid input shows a message beside the field.
 
 ## [ ] S6 Salary changes (full)
 - A change needs a positive amount, a date on or after the hire date, and a reason.

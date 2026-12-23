@@ -3,9 +3,8 @@
 ## Goal
 Replace the Excel files ACME's HR team uses for 10,000 employees in several countries. The HR Manager should be able to keep salary data correct and answer questions about how the organisation pays people, without building a spreadsheet.
 
-## Users
-- **HR Manager** (the main user): full access.
-- **HR Viewer**: read-only access to employees, salaries and insights.
+## User
+**HR Manager**: views and edits everything.
 
 ## Questions the product answers
 1. What does this person earn, and how has it changed?
@@ -16,7 +15,7 @@ Replace the Excel files ACME's HR team uses for 10,000 employees in several coun
 ## Scope
 | Feature | What it does |
 |---|---|
-| Login | Two roles, enforced by the API |
+| Login | Nobody sees or changes pay data without signing in |
 | Employee list | Search, filter by country, department and title, sort, paginate |
 | Employee record | Add, edit, deactivate |
 | Salary changes | Record a new salary with a date and reason; see the full history and who made each change |
@@ -35,7 +34,8 @@ Replace the Excel files ACME's HR team uses for 10,000 employees in several coun
 | Live exchange rates | Totals would move daily with no change in pay |
 | Moving an employee between countries | Changes currency and contract, so it needs its own design |
 | Pay analysis by gender or other personal traits | Needs sensitive data and legal review in each country |
-| Sign-up, password reset, SSO, user management | Demo accounts are enough here; real use needs SSO |
+| Other roles, such as read-only access | The brief names one user; roles can be added when ACME has a second kind of user |
+| Sign-up, password reset, SSO, user management | One demo account is enough here; real use needs SSO |
 
 ## Success
 - The HR Manager can answer each question above in the app, without exporting data.

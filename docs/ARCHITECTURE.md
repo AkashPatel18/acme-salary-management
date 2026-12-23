@@ -33,37 +33,38 @@ erDiagram
 | `department`, `job_title` | `id`, `name` (titles include the level, such as "Senior Engineer") |
 | `employee` | `id`, `employee_code` (unique), `full_name`, `country_code`, `department_id`, `job_title_id`, `hired_on`, `deactivated_on` (empty means active) |
 | `salary_record` | `id`, `employee_id`, `amount NUMERIC(14,2)`, `currency_code`, `effective_on`, `reason`, `created_by`, `created_at` |
-| `app_user` | `id`, `email`, `password_hash`, `role` |
+| `app_user` | `id`, `email`, `password_hash` |
 | `session` | `token_hash`, `user_id`, `expires_at` |
 
 **Current salary:** the record with the latest `effective_on` that is not after today. If two share a date, the one entered last wins. An index on `(employee_id, effective_on DESC, id DESC)` supports this.
 
 ## API
-All paths start with `/api`. "Any" means any logged-in user.
+All paths start with `/api`. Everything except health and login needs a session.
 
-| Method and path | Role | Purpose |
+| Method and path | Access | Purpose |
 |---|---|---|
 | `GET /health` | Public | App and database check |
 | `POST /auth/login` | Public | Start a session |
-| `POST /auth/logout`, `GET /auth/me` | Any | End or read the session |
-| `GET /reference` | Any | Countries, departments, titles, currencies |
-| `GET /employees` | Any | `q`, `country`, `department`, `title`, `status`, `sort`, `page`, `page_size` (at most 100) |
-| `GET /employees/{id}` | Any | Details and current salary |
-| `POST /employees` | Manager | Add an employee with a starting salary |
-| `PATCH /employees/{id}` | Manager | Edit name, department or title |
-| `POST /employees/{id}/deactivate` | Manager | Mark as having left; the record is kept |
-| `GET /employees/{id}/salaries` | Any | History, including future changes |
-| `POST /employees/{id}/salaries` | Manager | Record a change |
-| `GET /insights/summary` | Any | Headcount and total payroll in USD, with rate date |
-| `GET /insights/breakdown` | Any | Pay statistics by country, department or title |
-| `GET /insights/distribution` | Any | Salary bands within one country |
-| `GET /insights/outliers` | Any | People far from the median for their title and country |
+| `POST /auth/logout`, `GET /auth/me` | Signed in | End or read the session |
+| `GET /reference` | Signed in | Countries, departments, titles, currencies |
+| `GET /employees` | Signed in | `q`, `country`, `department`, `title`, `status`, `sort`, `page`, `page_size` (at most 100) |
+| `GET /employees/{id}` | Signed in | Details and current salary |
+| `POST /employees` | Signed in | Add an employee with a starting salary |
+| `PATCH /employees/{id}` | Signed in | Edit name, department or title |
+| `POST /employees/{id}/deactivate` | Signed in | Mark as having left; the record is kept |
+| `GET /employees/{id}/salaries` | Signed in | History, including future changes |
+| `POST /employees/{id}/salaries` | Signed in | Record a change |
+| `GET /insights/summary` | Signed in | Headcount and total payroll in USD, with rate date |
+| `GET /insights/breakdown` | Signed in | Pay statistics by country, department or title |
+| `GET /insights/distribution` | Signed in | Salary bands within one country |
+| `GET /insights/outliers` | Signed in | People far from the median for their title and country |
 
 Money is sent as a string with a currency code: `{"amount": "85000.00", "currency": "EUR"}`.
-Errors: 401 not logged in, 403 wrong role, 404 not found, 409 conflict, 422 invalid input, 429 too many login attempts.
+Errors: 401 not signed in, 404 not found, 409 conflict, 422 invalid input, 429 too many login attempts.
 
 ## Security
 - Passwords are hashed with Argon2. The session token is random, and only its hash is stored.
 - The cookie is HttpOnly, Secure and SameSite=Strict.
-- Login attempts are limited in memory, which is correct only while one instance runs.
+- After 5 failed logins for an email within a minute, further attempts get 429 until the minute has passed. The count is in memory, which is correct only while one instance runs.
+- The demo account's password comes from the `DEMO_PASSWORD` environment variable, never from git.
 - Logs never contain salaries, credentials or request bodies.

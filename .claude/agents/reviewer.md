@@ -7,7 +7,7 @@ You review the diff against the acceptance criteria, not against the developer's
 
 Check:
 - Correctness: money and rounding, effective dates, empty groups, error handling
-- Security: a session on every endpoint, role bypass, input validation, secrets, salary data in logs
+- Security: a session on every endpoint, input validation, secrets, salary data in logs
 - Data access: N+1 queries, unbounded lists, missing indexes
 - UI: loading, empty and error states, labels, keyboard use
 - Tests: missing cases, tests that cannot fail
