@@ -17,8 +17,20 @@ Status: approved before any code was written.
 | 11 | One app serving API and UI | One deployment, no CORS, a stricter cookie | They cannot be scaled separately, which is not needed here |
 | 12 | Limit failed logins per email, for one minute | Slows password guessing without trusting a client address that can be faked behind a proxy | Someone who knows the email can block its login for a minute at a time |
 | 13 | Check at most 2 passwords at once; other logins queue | Each check takes 64 MB, and the host has little memory | A flood of logins would make a real one wait |
+| 14 | Sorting by salary compares USD values | Amounts in different currencies cannot be ranked as they are | The order depends on the fixed rates, so the page says so |
+| 15 | Search, filters, sort and page live in the page address | Refresh, Back and bookmarks all work | Each change adds a step to the browser history |
 
 ## Performance
 10,000 employees is small for PostgreSQL. The real risks are one query per row, sending every row to the browser, and working out current salaries inefficiently. Plan: paginate, aggregate in SQL, and add the index described in `ARCHITECTURE.md`. Text search starts as a simple `ILIKE`; an extra index is added only if measurements call for it.
 
-Measured response times: not measured yet.
+No extra index was needed. Measured on a laptop with 10,000 employees, 20 requests each, against the local database:
+
+| Request | Median | Slowest |
+|---|---|---|
+| Employee list, first page | 12 ms | 31 ms |
+| Search by name | 16 ms | 23 ms |
+| Search with every filter | 8 ms | 10 ms |
+| Last page | 30 ms | 37 ms |
+| Sorted by salary | 15 ms | 23 ms |
+
+Search text is limited to 100 characters, because matching a very long text took seconds.
