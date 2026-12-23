@@ -48,7 +48,11 @@ export default function SaveForm<Saved extends { id: number } = EmployeeDetails>
   }, [errors])
 
   // All of them, because /employees/01 has its own copy of employee 1.
-  const refreshEmployees = () => queryClient.invalidateQueries({ queryKey: employeeKey() })
+  async function refreshEmployees() {
+    // A first answer still on its way would count as new, although it is older.
+    await queryClient.cancelQueries({ queryKey: employeeKey() })
+    await queryClient.invalidateQueries({ queryKey: employeeKey() })
+  }
   const save = useMutation({
     mutationKey: SAVE,
     networkMode: 'always', // offline, fail at once instead of waiting with the form locked
