@@ -2,6 +2,7 @@
 
 import logging
 
+import psycopg
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
@@ -38,7 +39,10 @@ def handle_errors(app: FastAPI) -> None:
 
     @app.exception_handler(SQLAlchemyError)
     def database_error(request: Request, error: SQLAlchemyError) -> JSONResponse:
-        # Only the type: PostgreSQL's message can quote a whole row, salary included.
-        kind = type(getattr(error, "orig", None) or error).__name__
-        logger.error("%s %s failed: %s", request.method, request.url.path, kind)
+        # Never the message: PostgreSQL can quote a whole row in it, salary included.
+        cause = getattr(error, "orig", None) or error
+        reason = type(cause).__name__
+        if isinstance(cause, psycopg.Error):
+            reason += f" {cause.sqlstate} {cause.diag.constraint_name}"
+        logger.error("%s %s failed: %s", request.method, request.url.path, reason)
         return JSONResponse({"detail": "Something went wrong"}, status_code=500)
