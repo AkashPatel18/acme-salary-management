@@ -3,7 +3,6 @@
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
-from unicodedata import category, normalize
 
 from sqlalchemy import Connection, Row
 
@@ -12,6 +11,7 @@ from app.repositories import employees
 from app.repositories.employees import Filters, Sort
 from app.services.errors import Conflict, InvalidFields, NotFound
 from app.services.money import Money, parse_amount, to_money
+from app.services.rules import check_text, check_year_ahead, tidy
 
 EARLIEST_HIRE = date(1950, 1, 1)  # anything before this is a typing mistake
 EARLIEST_TIME_ZONE = timezone(timedelta(hours=14))  # where each day begins first
@@ -44,12 +44,6 @@ class EmployeePage:
     page_size: int
 
 
-def _tidy(text: str) -> str:
-    """Trimmed, and with one spelling for letters such as é that can be typed two ways.
-    Names and searches both use it, so that they match."""
-    return normalize("NFC", text.strip())
-
-
 def _to_summary(row: Row[*tuple[Any, ...]]) -> EmployeeSummary:
     return EmployeeSummary(
         id=row.id,
@@ -74,7 +68,7 @@ def list_employees(
     page_size: int,
     today: date,
 ) -> EmployeePage:
-    filters = filters._replace(q=_tidy(filters.q))
+    filters = filters._replace(q=tidy(filters.q))
     rows = employees.find_employees(
         connection,
         filters,
@@ -102,28 +96,6 @@ def get_employee(
         department_id=row.department_id,
         title_id=row.job_title_id,
     )
-
-
-def _is_unwanted(character: str) -> bool:
-    if character in "\u200c\u200d":  # invisible, but names in some scripts need them
-        return False
-    # Control and other invisible characters, broken ones, and line and paragraph
-    # separators. \ufffd is what is left of a character that software could not read.
-    return (
-        category(character) in {"Cc", "Cf", "Cs", "Zl", "Zp"} or character == "\ufffd"
-    )
-
-
-# The checks below add to `errors`, so that every mistake is reported at once.
-def _check_name(errors: dict[str, str], name: str) -> str:
-    name = _tidy(name)
-    if not any(map(str.isalnum, name)):
-        errors["name"] = "Enter a name"
-    elif len(name) > 100:
-        errors["name"] = "Use at most 100 characters"
-    elif any(map(_is_unwanted, name)):
-        errors["name"] = "Remove the line breaks, invisible or unreadable characters"
-    return name
 
 
 def _check_code(errors: dict[str, str], code: str) -> str:
@@ -165,13 +137,11 @@ def add_employee(
 ) -> EmployeeDetails:
     errors: dict[str, str] = {}
     code = _check_code(errors, code)
-    name = _check_name(errors, name)
+    name = check_text(errors, "name", name, 100)
     _check_job(connection, errors, department, title)
     if hired_on < EARLIEST_HIRE:
         errors["hired_on"] = "Enter a date from 1950 onwards"
-    # Compared in parts, because a year after 29 February is not a date.
-    if (hired_on.year - 1, hired_on.month, hired_on.day) > today.timetuple()[:3]:
-        errors["hired_on"] = "Enter a date at most one year from today"
+    check_year_ahead(errors, "hired_on", hired_on, today)
     currency = employees.find_country_currency(connection, country)
     if currency is None:
         errors["country"] = "Choose a country from the list"
@@ -223,7 +193,7 @@ def edit_employee(
     get_employee(connection, employee_id, today)  # 404 comes before 422
     errors: dict[str, str] = {}
     if name is not None:
-        name = _check_name(errors, name)
+        name = check_text(errors, "name", name, 100)
     _check_job(connection, errors, department, title)
     if errors:
         raise InvalidFields(errors)
