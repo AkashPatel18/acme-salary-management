@@ -4,7 +4,8 @@ from logging.config import fileConfig
 
 from alembic import context
 
-from app.db import Base, build_engine
+from app.db import build_engine
+from app.models import Base  # importing the models registers their tables
 from app.settings import Settings
 
 if context.config.config_file_name:
