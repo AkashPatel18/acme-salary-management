@@ -35,12 +35,12 @@ function pageOf(items: object[], total = items.length) {
 type Answer = (params: URLSearchParams) => Response | Promise<Response>
 
 /** Opens the app, signed in. `answer` stands in for GET /api/employees. */
-function open(url: string, answer: Answer) {
+function open(url: string, answer: Answer, reference = () => Response.json(REFERENCE)) {
   window.history.replaceState(null, '', url)
   const requests: string[] = []
   vi.stubGlobal('fetch', async (path: string) => {
     if (path === '/api/auth/me') return Response.json({ email: 'hr.manager@acme.example' })
-    if (path === '/api/reference') return Response.json(REFERENCE)
+    if (path === '/api/reference') return reference()
     const { pathname, searchParams } = new URL(path, 'http://app')
     if (pathname !== '/api/employees') throw new Error(`Unexpected request: ${path}`)
     requests.push(searchParams.toString())
@@ -87,7 +87,7 @@ test('shows each person with code, date and salary in their own currency', async
   expect(ana).toHaveTextContent('1 Mar 2024')
   expect(ana).toHaveTextContent(/EUR\s999,999,999,999\.99/)
   const kenji = screen.getByText('Kenji Ito').closest('tr')!
-  expect(kenji).toHaveTextContent(/JPY\s8,250,000$/)
+  expect(kenji).toHaveTextContent(/JPY\s8,250,000(?!\.)/)
   expect(kenji).toHaveTextContent('Left 30 Jun 2025')
   expect(screen.getByText('Mei Tan').closest('tr')).toHaveTextContent('Not started')
   expect(screen.getByText('9,544 employees')).toBeInTheDocument()
@@ -225,6 +225,47 @@ test('no match says so and offers to clear the filters', async () => {
   expect(window.location.search).toBe('')
   // The button has gone, and would have taken the keyboard focus with it.
   expect(screen.getByRole('heading', { name: 'Employees' })).toHaveFocus()
+})
+
+test('clearing the filters also drops a search still being typed', async () => {
+  const requests = open('/?country=DE', () => pageOf([]))
+  await screen.findByText('No employees match.')
+
+  type('ana')
+  fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }))
+  await act(() => new Promise((resolve) => setTimeout(resolve, 350))) // the typing pause
+
+  expect(window.location.search).toBe('')
+  expect(screen.getByLabelText('Search by name or code')).toHaveValue('')
+  expect(requests).toEqual(['country=DE', ''])
+})
+
+test('Back also drops a search still being typed', async () => {
+  open('/', echo)
+  await screen.findByText('[]')
+  select('Status', 'all')
+  await screen.findByText('[status=all]')
+
+  type('ana')
+  act(() => window.history.back())
+  await screen.findByText('[]')
+  await act(() => new Promise((resolve) => setTimeout(resolve, 350)))
+
+  expect(window.location.search).toBe('')
+})
+
+test('filters that failed to load can be tried again', async () => {
+  let working = false
+  open('/', echo, () =>
+    working ? Response.json(REFERENCE) : new Response(null, { status: 500 }),
+  )
+  expect(await screen.findByRole('alert')).toHaveTextContent('could not be loaded')
+
+  working = true
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+
+  expect(await screen.findByRole('option', { name: 'Japan' })).toBeInTheDocument()
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
 })
 
 test('a page past the end offers the first page', async () => {

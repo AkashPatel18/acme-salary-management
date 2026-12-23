@@ -28,12 +28,14 @@ test('the HR Manager finds people, and a refresh keeps the search', async ({ pag
     )
     await expect(firstRow).toContainText('Ivan Tan')
     await expect(firstRow).toContainText(/E\d{5}/)
-    await expect(firstRow).toContainText(/EUR\s[\d,]+\.\d\d$/)
+    await expect(firstRow).toContainText(/EUR\s[\d,]+\.\d\d/)
   }
   await expectResults()
   await page.reload()
   await expectResults()
 
+  await page.setViewportSize({ width: 390, height: 740 })
+  await expect(firstRow.getByRole('cell', { name: /EUR/ })).toBeInViewport({ ratio: 1 })
   await page.setViewportSize({ width: 360, height: 740 }) // a phone
   const pageWidth = () => page.evaluate(() => document.documentElement.scrollWidth)
   expect(await pageWidth()).toBe(360)

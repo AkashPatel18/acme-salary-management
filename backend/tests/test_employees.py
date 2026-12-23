@@ -2,6 +2,7 @@
 
 from collections.abc import Callable, Iterator
 from datetime import date
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -14,6 +15,7 @@ from app.main import create_app
 from app.models import Employee, SalaryRecord
 from app.repositories.accounts import User
 from app.routes.dependencies import require_user
+from app.services.money import Money, to_money
 from app.settings import Settings
 from tests.conftest import EMAIL, FakeClock
 
@@ -275,7 +277,12 @@ def test_pages_never_overlap_or_skip_people_who_tie(
     pages = [codes(api, sort=sort, page_size=3, page=page) for page in (1, 2, 3)]
 
     assert [len(page) for page in pages] == [3, 3, 1]
-    assert sorted(sum(pages, [])) == everyone
+    assert sum(pages, []) == everyone
+
+
+def test_money_is_rounded_half_up_to_the_minor_unit() -> None:
+    assert to_money(Decimal("100.50"), "JPY", 0) == Money(Decimal("101"), "JPY")
+    assert to_money(Decimal("100.5"), "EUR", 2) == Money(Decimal("100.50"), "EUR")
 
 
 def test_a_page_past_the_end_is_empty_with_the_true_total(
@@ -305,6 +312,7 @@ def test_a_page_past_the_end_is_empty_with_the_true_total(
         "department=99999999999",
         "title=x",
         "q=%00",
+        "q=" + "a" * 101,
         "q=%ED%A0%80",  # half a character, which is not valid text
         "country=%00",
     ],
