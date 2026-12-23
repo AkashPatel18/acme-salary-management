@@ -1,14 +1,8 @@
 import { Box, TextField } from '@mui/material'
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router'
+import type { Reference } from './reference'
 import { withParam } from './searchParams'
-
-export interface Reference {
-  countries: { code: string; name: string; currency: string }[]
-  departments: { id: number; name: string }[]
-  titles: { id: number; name: string }[]
-  currencies: { code: string; minor_units: number; usd_rate: string; rate_date: string }[]
-}
 
 /** Shows the search in the address, and changes it once the user stops typing. */
 function SearchBox() {

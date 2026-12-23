@@ -8,10 +8,13 @@ import {
   Typography,
 } from '@mui/material'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { BrowserRouter } from 'react-router'
+import { BrowserRouter, Route, Routes } from 'react-router'
+import AddEmployee from './AddEmployee'
 import { endSession, ME, useApi } from './api'
 import EmployeeList from './EmployeeList'
+import EmployeePage from './EmployeePage'
 import LoginForm from './LoginForm'
+import { NotFound } from './Page'
 
 function Account({ email }: { email: string }) {
   const api = useApi()
@@ -50,7 +53,12 @@ export default function App() {
     if (me.data) {
       return (
         <BrowserRouter>
-          <EmployeeList />
+          <Routes>
+            <Route path="/" element={<EmployeeList />} />
+            <Route path="/employees/new" element={<AddEmployee />} />
+            <Route path="/employees/:id" element={<EmployeePage />} />
+            <Route path="*" element={<NotFound />} />
+          </Routes>
         </BrowserRouter>
       )
     }

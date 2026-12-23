@@ -3,6 +3,7 @@ import {
   Box,
   Button,
   LinearProgress,
+  Link,
   Stack,
   Table,
   TableBody,
@@ -16,23 +17,13 @@ import {
 } from '@mui/material'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
-import { useSearchParams } from 'react-router'
+import { Link as RouterLink, useLocation, useSearchParams } from 'react-router'
 import { ApiError, useApi } from './api'
-import EmployeeFilters, { type Reference } from './EmployeeFilters'
-import { formatDate, formatMoney, type Money } from './format'
+import type { Employee } from './employee'
+import EmployeeFilters from './EmployeeFilters'
+import { formatDate, formatSalary } from './format'
+import { useReference } from './reference'
 import { withParam } from './searchParams'
-
-interface Employee {
-  id: number
-  code: string
-  name: string
-  country: string
-  department: string
-  title: string
-  hired_on: string
-  deactivated_on: string | null
-  salary: Money | null
-}
 
 interface EmployeePage {
   items: Employee[]
@@ -53,6 +44,7 @@ const COLUMNS = [
 
 function EmployeeTable({ employees }: { employees: Employee[] }) {
   const [searchParams, setSearchParams] = useSearchParams()
+  const { search } = useLocation()
   const sort = searchParams.get('sort') ?? 'name'
   const direction = sort.startsWith('-') ? 'desc' : 'asc'
 
@@ -89,7 +81,9 @@ function EmployeeTable({ employees }: { employees: Employee[] }) {
             <TableRow key={employee.id}>
               <TableCell>{employee.code}</TableCell>
               <TableCell component="th" scope="row">
-                <span>{employee.name}</span>
+                <Link component={RouterLink} to={`/employees/${employee.id}`} state={{ from: search }}>
+                  {employee.name}
+                </Link>
                 {employee.deactivated_on && (
                   <Typography variant="body2" color="textSecondary">
                     Left {formatDate(employee.deactivated_on)}
@@ -97,7 +91,7 @@ function EmployeeTable({ employees }: { employees: Employee[] }) {
                 )}
               </TableCell>
               <TableCell align="right">
-                {employee.salary ? formatMoney(employee.salary) : 'Not started'}
+                {formatSalary(employee.salary)}
               </TableCell>
               <TableCell>{employee.country}</TableCell>
               <TableCell>{employee.department}</TableCell>
@@ -114,16 +108,12 @@ function EmployeeTable({ employees }: { employees: Employee[] }) {
 export default function EmployeeList() {
   const api = useApi()
   const [searchParams, setSearchParams] = useSearchParams()
+  const { search } = useLocation()
   const heading = useRef<HTMLHeadingElement>(null)
   // The login form is gone, so without this the keyboard focus would be nowhere.
   useEffect(() => heading.current?.focus(), [])
 
-  const reference = useQuery({
-    queryKey: ['reference'],
-    queryFn: () => api<Reference>('/api/reference'),
-    staleTime: Infinity,
-    retry: false,
-  })
+  const reference = useReference()
   // The address holds the search, filters, sort and page, under the names the API uses.
   // Each address has its own cache entry, so a late reply cannot replace a newer one.
   const query = searchParams.toString()
@@ -222,6 +212,11 @@ export default function EmployeeList() {
           Salary is annual gross pay in local currency. Sorting by salary compares values in USD
           at fixed rates{rateDate && ` from ${formatDate(rateDate)}`}.
         </Typography>
+      </Box>
+      <Box>
+        <Button variant="contained" component={RouterLink} to="/employees/new" state={{ from: search }}>
+          Add employee
+        </Button>
       </Box>
       <EmployeeFilters key={timesCleared} reference={reference.data} />
       {/* The space is always there, so that the table does not jump. */}

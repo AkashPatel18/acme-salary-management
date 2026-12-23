@@ -2,10 +2,12 @@ import { useQueryClient, type QueryClient } from '@tanstack/react-query'
 
 export class ApiError extends Error {
   readonly status: number
+  readonly detail: unknown // a sentence, or for a 422 a list of { loc, msg }
 
-  constructor(status: number) {
+  constructor(status: number, detail?: unknown) {
     super(`The API answered ${status}`)
     this.status = status
+    this.detail = detail
   }
 }
 
@@ -29,7 +31,10 @@ export function useApi() {
       ...init,
     })
     if (response.status === 401) endSession(queryClient)
-    if (!response.ok) throw new ApiError(response.status)
+    if (!response.ok) {
+      const body = await response.json().catch(() => null) // a proxy may answer in HTML
+      throw new ApiError(response.status, body?.detail)
+    }
     return response.status === 204 ? (undefined as T) : response.json()
   }
 }
