@@ -68,3 +68,7 @@ Errors: 401 not signed in, 404 not found, 409 conflict, 422 invalid input, 429 t
 - After 5 failed logins for an email within a minute, further attempts get 429 until the minute has passed. The count is in memory, which is correct only while one instance runs.
 - The demo account's password comes from the `DEMO_PASSWORD` environment variable, never from git.
 - Logs never contain salaries, credentials or request bodies.
+- Sessions last a fixed 8 hours. Salary records from the seed have no author, so their `created_by` is empty.
+
+## Under load
+Requests wait in a queue before they take a worker thread or a database connection: at most 15 use the database and 2 check a password at once (each check takes 64 MB). Without this, a burst of about 100 requests could freeze the app, with threads and connections waiting for each other. Like the login limit, the queues are per instance.
