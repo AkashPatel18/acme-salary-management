@@ -1,4 +1,5 @@
 import { AppBar, Container, Toolbar, Typography } from '@mui/material'
+import SystemStatus from './SystemStatus'
 
 export default function App() {
   return (
@@ -10,7 +11,9 @@ export default function App() {
           </Typography>
         </Toolbar>
       </AppBar>
-      <Container component="main" sx={{ py: 4 }} />
+      <Container component="main" sx={{ py: 4 }}>
+        <SystemStatus />
+      </Container>
     </>
   )
 }
