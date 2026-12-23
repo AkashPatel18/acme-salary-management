@@ -50,7 +50,6 @@ def count(engine: Engine, table: str) -> int:
         pytest.param(f"{HEADER}\n{ANA}", id="plain"),
         pytest.param(f"\ufeff{HEADER}\r\n{ANA}\r\n", id="from Excel"),
         pytest.param(f"{HEADER}\n{ANA}".replace(",", ";"), id="semicolons"),
-        pytest.param(f"{HEADER}\r{ANA}\r;;;", id="carriage returns only"),
         pytest.param(f"{HEADER}\n\n , ,,,,,\n{ANA}\n\n", id="blank lines"),
         pytest.param(
             " Salary,HIRED_ON ,title,department,country,name,code\n"
@@ -104,6 +103,15 @@ def test_a_file_that_cannot_be_read_gives_one_reason_and_saves_nothing(
     assert reason in response.json()["detail"][0]["msg"]
     assert "Zed" not in response.text
     assert count(engine, "employee") == 0
+
+
+def test_only_the_first_line_decides_the_separator(api: TestClient) -> None:
+    # Some programs end lines with a carriage return alone.
+    csv = f"{HEADER}\r{row(name='Ana; Lang')}\r"
+
+    response = api.post("/api/employees/import/preview", json={"csv": csv})
+
+    assert [person["name"] for person in response.json()["valid"]] == ["Ana; Lang"]
 
 
 # Checking the rows
