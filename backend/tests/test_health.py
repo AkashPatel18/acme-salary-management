@@ -1,5 +1,6 @@
 from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app.main import create_app
@@ -14,7 +15,7 @@ def test_health_is_ok_when_the_database_answers(client: TestClient) -> None:
 
 
 def test_health_is_503_without_details_when_the_database_is_unavailable(
-    static_dir: Path,
+    static_dir: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
     # Nothing listens on port 1, so the connection is refused immediately.
     settings = Settings(
@@ -26,3 +27,6 @@ def test_health_is_503_without_details_when_the_database_is_unavailable(
 
     assert response.status_code == 503
     assert response.json() == {"status": "error", "database": "unavailable"}
+    assert "health check failed" in caplog.text
+    assert "someone" not in caplog.text
+    assert "127.0.0.1" not in caplog.text

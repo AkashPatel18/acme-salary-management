@@ -25,6 +25,22 @@ def test_unknown_page_returns_index_so_a_refresh_works(client: TestClient) -> No
     assert "the app" in response.text
 
 
+def test_missing_asset_is_a_404_not_the_page(client: TestClient) -> None:
+    assert client.get("/assets/from-an-old-build.js").status_code == 404
+
+
+@pytest.mark.parametrize("path", ["/", "/employees/42"])
+def test_browsers_recheck_the_page_after_a_deploy(
+    client: TestClient, path: str
+) -> None:
+    assert client.get(path).headers["cache-control"] == "no-cache"
+
+
+@pytest.mark.parametrize("path", ["/api/docs", "/api/openapi.json"])
+def test_api_schema_is_not_public(client: TestClient, path: str) -> None:
+    assert client.get(path).status_code == 404
+
+
 @pytest.mark.parametrize("method", ["GET", "POST"])
 @pytest.mark.parametrize("path", ["/api", "/api/", "/api/nope"])
 def test_unknown_api_path_is_a_json_404(
