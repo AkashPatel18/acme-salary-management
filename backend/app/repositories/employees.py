@@ -1,6 +1,6 @@
 """SQL for employees, their salaries, and the choices used to describe them."""
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from datetime import date
 from decimal import Decimal
 from typing import Any, Literal, NamedTuple
@@ -207,6 +207,31 @@ def add_employee(connection: Connection, values: dict[str, Any]) -> int | None:
     )
 
 
+def find_used_codes(connection: Connection, codes: Collection[str]) -> set[str]:
+    return set(
+        connection.scalars(
+            select(Employee.employee_code).where(Employee.employee_code.in_(codes))
+        )
+    )
+
+
+def add_employees(
+    connection: Connection, rows: Sequence[dict[str, Any]]
+) -> dict[str, int]:
+    """The new ids by code, from one statement. A code that is taken, even by a
+    simultaneous request, is missing."""
+    # Two files with the same codes in another order would each wait for the other. In
+    # one order, the second only waits for the first.
+    in_order = sorted(rows, key=lambda row: str(row["employee_code"]))
+    added = connection.execute(
+        postgresql.insert(Employee)
+        .values(in_order)
+        .on_conflict_do_nothing(index_elements=[Employee.employee_code])
+        .returning(Employee.employee_code, Employee.id)
+    )
+    return {code: employee_id for code, employee_id in added}
+
+
 def find_salaries(
     connection: Connection, employee_id: int, today: date
 ) -> Sequence[Row[*tuple[Any, ...]]]:
@@ -262,6 +287,10 @@ def add_salary(connection: Connection, values: dict[str, Any]) -> int:
     return connection.execute(
         insert(SalaryRecord).values(values).returning(SalaryRecord.id)
     ).scalar_one()
+
+
+def add_salaries(connection: Connection, rows: Sequence[dict[str, Any]]) -> None:
+    connection.execute(insert(SalaryRecord).values(rows))
 
 
 def update_employee(

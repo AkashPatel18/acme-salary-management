@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, FastAPI, Request, Response
 
 from app.db import MAX_CONNECTIONS, build_engine
 from app.frontend import serve_frontend
-from app.routes import auth, employees, health, insights
+from app.routes import auth, employees, health, imports, insights
 from app.routes.dependencies import require_user
 from app.routes.errors import handle_errors
 from app.services.login_limiter import LoginLimiter
@@ -57,6 +57,7 @@ def create_app(
     private = APIRouter(prefix="/api", dependencies=[Depends(require_user)])
     private.include_router(auth.router)
     private.include_router(employees.router)
+    private.include_router(imports.router)
     private.include_router(insights.router)
     app.include_router(private)
 
