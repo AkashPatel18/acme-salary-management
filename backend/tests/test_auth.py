@@ -1,10 +1,14 @@
+from datetime import UTC, datetime, timedelta
 from http.cookies import Morsel, SimpleCookie
 
 import pytest
+from argon2 import PasswordHasher
 from fastapi.testclient import TestClient
 from httpx2 import Response
-from sqlalchemy import Connection, text
+from sqlalchemy import Connection, Engine, text
+from starlette.types import Message, Receive, Scope, Send
 
+from app.services.login_limiter import LoginLimiter
 from tests.conftest import EMAIL, PASSWORD, FakeClock
 
 
@@ -66,11 +70,22 @@ def test_wrong_email_and_wrong_password_look_the_same(login_client: TestClient) 
         '{"password": "hunter2"}',
         '{"email": null, "password": "hunter2"}',
         '{"email": "hr.manager@acme.example", "password": ["hunter2"]}',
+        '{"email": "hr.manager@acme.example", "password": "hunter2\\ud800"}',
+        '{"email": "hr.manager@acme.example", "password": "' + "hunter2" * 100 + '"}',
         '{"email": "null-byte\\u0000@acme.example", "password": "hunter2"}',
         '["hunter2"]',
         '{"email": "hr.manager@acme.example", "password": "hunter2"',
     ],
-    ids=["no email", "null email", "list password", "null byte", "list", "not JSON"],
+    ids=[
+        "no email",
+        "null email",
+        "list password",
+        "half a character",
+        "long password",
+        "null byte",
+        "list",
+        "not JSON",
+    ],
 )
 def test_malformed_login_is_422_and_does_not_repeat_the_password(
     login_client: TestClient, body: str
@@ -173,3 +188,78 @@ def test_a_successful_login_resets_the_count(login_client: TestClient) -> None:
     fail_to_log_in(login_client, times=4)
 
     assert log_in(login_client).status_code == 200
+
+
+def test_an_unknown_email_still_costs_a_password_check(
+    login_client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Without it, a faster reply would reveal which accounts exist."""
+    checks = []
+    verify = PasswordHasher.verify
+
+    def counted_verify(self: PasswordHasher, stored: str, password: str) -> bool:
+        checks.append(password)
+        return verify(self, stored, password)
+
+    monkeypatch.setattr(PasswordHasher, "verify", counted_verify)
+
+    assert log_in(login_client, email="nobody@acme.example").status_code == 401
+    assert checks == [PASSWORD]
+
+
+def test_the_session_is_saved_before_the_browser_hears_about_it(
+    login_client: TestClient, engine: Engine
+) -> None:
+    saved = []
+
+    async def app(scope: Scope, receive: Receive, send: Send) -> None:
+        async def look_then_send(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                with engine.connect() as connection:
+                    saved.append(
+                        connection.scalar(text("SELECT count(*) FROM session"))
+                    )
+            await send(message)
+
+        await login_client.app(scope, receive, look_then_send)
+
+    assert log_in(TestClient(app)).status_code == 200
+    assert saved == [1]
+
+
+def test_logging_in_deletes_expired_sessions(
+    login_client: TestClient, clock: FakeClock, connection: Connection
+) -> None:
+    log_in(login_client)
+    clock.advance(hours=8)
+    log_in(login_client)
+
+    assert connection.scalar(text("SELECT count(*) FROM session")) == 1
+
+
+def test_old_failures_are_forgotten_so_memory_does_not_grow() -> None:
+    limiter = LoginLimiter()
+    now = datetime(2026, 1, 5, tzinfo=UTC)
+
+    limiter.start_attempt("old@acme.example", now)
+    limiter.start_attempt("new@acme.example", now + timedelta(minutes=1))
+
+    assert list(limiter._failures) == ["new@acme.example"]
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "status"),
+    [
+        ("GET", "/api/health", 200),
+        ("GET", "/api/auth/me", 401),
+        ("GET", "/api/nope", 404),
+        ("POST", "/api/auth/login", 422),
+    ],
+)
+def test_api_answers_are_never_stored_by_the_browser(
+    login_client: TestClient, method: str, path: str, status: int
+) -> None:
+    response = login_client.request(method, path)
+
+    assert response.status_code == status
+    assert response.headers["cache-control"] == "no-store"

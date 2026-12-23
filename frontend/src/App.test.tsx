@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { act as reactAct, fireEvent, render, screen } from '@testing-library/react'
 import { expect, test, vi } from 'vitest'
 import App from './App'
 
@@ -8,7 +8,9 @@ const PASSWORD = 'correct-horse-battery'
 
 /** Renders the app against a small stand-in for the API that remembers the session. */
 function renderApp({ signedIn = false, refuseLoginWith = 401 } = {}) {
-  const api = { signedIn }
+  const queryClient = new QueryClient()
+  // While `hold` is set, new requests are handled but their answers wait for it.
+  const api = { signedIn, queryClient, hold: undefined as Promise<void> | undefined }
 
   async function answer(path: string, init: RequestInit = {}): Promise<Response> {
     switch (`${init.method ?? 'GET'} ${path}`) {
@@ -36,13 +38,27 @@ function renderApp({ signedIn = false, refuseLoginWith = 401 } = {}) {
     }
   }
 
-  vi.stubGlobal('fetch', vi.fn(answer))
+  async function answerWhenReleased(path: string, init?: RequestInit) {
+    const { hold } = api
+    const response = await answer(path, init)
+    await hold
+    return response
+  }
+
+  vi.stubGlobal('fetch', vi.fn(answerWhenReleased))
   render(
-    <QueryClientProvider client={new QueryClient()}>
+    <QueryClientProvider client={queryClient}>
       <App />
     </QueryClientProvider>,
   )
   return api
+}
+
+/** A promise that the test resolves when it wants to. */
+function pause() {
+  let release = () => {}
+  const paused = new Promise<void>((resolve) => (release = resolve))
+  return { paused, release }
 }
 
 async function submitLogin(password: string) {
@@ -113,4 +129,56 @@ test.each([
   act()
 
   await expectLoginForm()
+})
+
+test('signing out forgets the data that was loaded', async () => {
+  const { queryClient } = renderApp({ signedIn: true })
+  await screen.findByRole('button', { name: 'Sign out' })
+  queryClient.setQueryData(['employees'], ['someone'])
+
+  fireEvent.click(screen.getByRole('button', { name: 'Sign out' }))
+
+  await expectLoginForm()
+  expect(queryClient.getQueryData(['employees'])).toBeUndefined()
+})
+
+test('a late answer about who is signed in does not undo signing out', async () => {
+  const api = renderApp({ signedIn: true })
+  await screen.findByRole('button', { name: 'Sign out' })
+  const late = pause()
+  api.hold = late.paused
+  vi.mocked(fetch).mockClear()
+  window.dispatchEvent(new Event('visibilitychange'))
+  await vi.waitFor(() => expect(fetch).toHaveBeenCalledWith('/api/auth/me', expect.anything()))
+  api.hold = undefined
+
+  fireEvent.click(screen.getByRole('button', { name: 'Sign out' }))
+  await expectLoginForm()
+  await reactAct(async () => {
+    late.release()
+    await new Promise((resolve) => setTimeout(resolve, 20))
+  })
+
+  await expectLoginForm()
+})
+
+test('a second click while signing in sends nothing and keeps the focus', async () => {
+  const api = renderApp()
+  await screen.findByRole('button', { name: 'Sign in' })
+  const reply = pause()
+  api.hold = reply.paused
+  const button = screen.getByRole('button', { name: 'Sign in' })
+  button.focus()
+  await submitLogin('wrong')
+  await reactAct(() => new Promise((resolve) => setTimeout(resolve, 20)))
+
+  // A disabled button loses the focus in browsers, though not in jsdom.
+  expect(button).toBeEnabled()
+  fireEvent.click(button)
+  reply.release()
+
+  expect(await screen.findByRole('alert')).toBeInTheDocument()
+  expect(button).toHaveFocus()
+  const logins = vi.mocked(fetch).mock.calls.filter(([path]) => path === '/api/auth/login')
+  expect(logins).toHaveLength(1)
 })
