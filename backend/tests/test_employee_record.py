@@ -2,6 +2,7 @@
 
 import json
 import logging
+import time
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
@@ -35,6 +36,20 @@ def invalid_fields(response: Any) -> list[str]:
 def count_employees(engine: Engine) -> int:
     with engine.connect() as connection:
         return connection.execute(text("SELECT count(*) FROM employee")).scalar_one()
+
+
+def wait_for_blocked_requests(engine: Engine, number: int) -> None:
+    """Return once this many requests are waiting for a lock in the test database."""
+    blocked = text(
+        "SELECT count(*) FROM pg_stat_activity"
+        " WHERE datname = current_database() AND wait_event_type = 'Lock'"
+    )
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline:
+        with engine.connect() as connection:  # a new transaction, to see fresh numbers
+            if connection.scalar(blocked) == number:
+                return
+    pytest.fail(f"{number} requests should have been waiting for a lock")
 
 
 def test_a_leaver_never_gets_a_raise_planned_for_after_they_left(
@@ -109,6 +124,30 @@ def test_name_and_code_are_tidied(api: TestClient) -> None:
     assert (added["code"], added["name"]) == ("E7A", "Zoë O'Neil")
 
 
+@pytest.mark.parametrize(
+    ("typed", "saved"),
+    [
+        ("Zoe\u0308", "Zo\u00eb"),  # e and a separate accent become one character
+        ("علی\u200cرضا", "علی\u200cرضا"),  # Persian needs the non-joiner
+        ("ක්\u200dය", "ක්\u200dය"),  # and Sinhala the joiner
+    ],
+)
+def test_names_are_saved_in_one_spelling_that_search_finds(
+    api: TestClient, typed: str, saved: str
+) -> None:
+    added = api.post("/api/employees", json=NEW | {"name": typed}).json()
+
+    assert added["name"] == saved
+    for q in (typed, saved):
+        assert api.get("/api/employees", params={"q": q}).json()["total"] == 1
+
+
+def test_someone_can_be_hired_up_to_a_year_ahead(api: TestClient) -> None:
+    response = api.post("/api/employees", json=NEW | {"hired_on": "2027-01-05"})
+
+    assert response.status_code == 201
+
+
 def test_someone_can_be_added_before_their_first_day(
     api: TestClient, clock: FakeClock
 ) -> None:
@@ -165,19 +204,30 @@ def test_salary_is_saved_exactly(
         ("name", "Zed\nQuux"),
         ("name", "Zed\ud800Quux"),
         ("name", "Zed\ufffdQuux"),
+        ("name", "Zed\u202eQuux"),  # shows the rest of the page backwards
+        ("name", "Zed\u200bQuux"),  # a space with no width
         ("name", "Quux" * 26),
         ("code", " "),
         ("code", "Zed\x00Q"),
         ("code", "É731"),
+        ("code", "eß1"),  # in upper case this would be ESS1
         ("code", "Q" * 21),
         ("country", "XX"),
         ("country", "\x00"),
         ("country", "\ud800"),
         ("department", 731),
         ("department", 99999999999),
+        ("department", "1"),
+        ("department", True),
         ("title", 731),
+        ("title", "1"),
         ("hired_on", "1949-12-31"),
+        ("hired_on", "2027-01-06"),  # more than a year away
         ("hired_on", "731"),
+        ("hired_on", 1740787200),  # 1 March 2025, in seconds
+        ("hired_on", "1740787200"),
+        ("hired_on", "2025-03-01T00:00:00"),
+        ("hired_on", "2025-02-30"),
         ("password", "hunter2"),
     ],
 )
@@ -229,7 +279,7 @@ def test_a_code_is_unique_whatever_its_case(
 
 
 def test_a_code_taken_by_a_simultaneous_request_is_409(
-    api: TestClient, engine: Engine, connection: Connection
+    api: TestClient, engine: Engine
 ) -> None:
     """The other request has added the code but not finished, so no check can see it."""
     rival = {
@@ -240,12 +290,10 @@ def test_a_code_taken_by_a_simultaneous_request_is_409(
         "job_title_id": 1,
         "hired_on": "2025-01-01",
     }
-    waiting = text("SELECT count(*) FROM pg_locks WHERE NOT granted")
     with ThreadPoolExecutor() as threads, engine.connect() as other:
         other.execute(insert(Employee), rival)
         answer = threads.submit(api.post, "/api/employees", json=NEW)
-        while not connection.scalar(waiting) and not answer.done():
-            pass
+        wait_for_blocked_requests(engine, 1)
         other.commit()
 
         assert answer.result(timeout=5).status_code == 409
@@ -279,6 +327,8 @@ def test_a_database_error_saves_nothing_and_reveals_nothing(
     assert response.status_code == 500
     assert response.json() == {"detail": "Something went wrong"}
     assert "UniqueViolation" in caplog.text
+    assert "23505" in caplog.text
+    assert "employee_employee_code_key" in caplog.text
     assert "SECRET1" not in caplog.text
     assert count_employees(engine) == 1
 
@@ -362,6 +412,41 @@ def test_a_leaving_date_is_between_the_hire_date_and_today(
 
     assert invalid_fields(response) == ["deactivated_on"]
     assert api.get(path).json()["deactivated_on"] is None
+
+
+def test_a_leaving_date_can_be_today_wherever_the_day_has_already_begun(
+    api: TestClient, hire: Hire, clock: FakeClock
+) -> None:
+    raise_tomorrow = (("2020-01-01", "100"), ("2026-01-06", "200"))
+    path = f"/api/employees/{hire('E1', salaries=raise_tomorrow)}"
+    clock.advance(hours=1)  # 10:00 on the 5th in UTC is midnight on the 6th in UTC+14
+
+    too_late = api.post(f"{path}/deactivate", json={"deactivated_on": "2026-01-07"})
+    response = api.post(f"{path}/deactivate", json={"deactivated_on": "2026-01-06"})
+
+    assert invalid_fields(too_late) == ["deactivated_on"]
+    assert response.status_code == 200
+    assert response.json()["salary"]["amount"] == "100.00"  # salaries still use UTC
+
+
+def test_of_two_simultaneous_deactivations_the_first_is_kept(
+    api: TestClient, hire: Hire, engine: Engine
+) -> None:
+    path = f"/api/employees/{hire('E1')}"
+    lock = text("SELECT id FROM employee FOR UPDATE")
+    with ThreadPoolExecutor() as threads, engine.connect() as other:
+        other.execute(lock)  # both requests read the employee, then wait to change them
+        answers = [
+            threads.submit(api.post, f"{path}/deactivate", json={"deactivated_on": day})
+            for day in ("2025-06-30", "2025-07-31")
+        ]
+        wait_for_blocked_requests(engine, 2)
+        other.commit()
+        responses = [answer.result(timeout=5) for answer in answers]
+
+    responses.sort(key=lambda response: response.status_code)
+    assert [response.status_code for response in responses] == [200, 409]
+    assert api.get(path).json() == responses[0].json()
 
 
 def test_someone_who_has_left_cannot_be_deactivated_again(
