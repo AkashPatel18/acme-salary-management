@@ -2,7 +2,21 @@
 
 Salary records and pay insights for ACME's HR Manager. One app: FastAPI serves the JSON API and the built React files, backed by PostgreSQL.
 
-[Requirements](docs/REQUIREMENTS.md) · [Architecture](docs/ARCHITECTURE.md) · [Decisions](docs/DECISIONS.md) · [Plan](docs/PLAN.md)
+**Live app:** https://acme-salary-ru74.onrender.com. It runs on a free plan that sleeps when idle, so the first page can take about a minute. Sign in as `hr.manager@acme.example`; the password is shared separately. All employees are invented.
+
+## What it does
+- **Employees:** search, filter and sort 10,000 people; add, edit and deactivate them.
+- **Salaries:** record changes with a date and a reason. Nothing is overwritten, so corrections and planned raises stay visible.
+- **Insights:** total payroll, typical pay by country, department and title, how pay is spread, and who is paid far from others in the same job and country.
+
+## Documents
+| Document | What is in it |
+|---|---|
+| [Requirements](docs/REQUIREMENTS.md) | One page, written before the code: the user, their questions, and what is left out |
+| [Architecture](docs/ARCHITECTURE.md) | Diagrams, data model, API and security |
+| [Decisions](docs/DECISIONS.md) | Trade-offs and measured response times |
+| [Plan](docs/PLAN.md) | The slices, and what each had to prove |
+| [How AI was used](docs/AI_WORKFLOW.md) | A log of what the AI did and what was changed or rejected. Its instructions are in [CLAUDE.md](CLAUDE.md) and [.claude/agents](.claude/agents) |
 
 ## You need
 [uv](https://docs.astral.sh/uv/), Node 24, and PostgreSQL 17 running on `localhost:5432` where your OS user can log in without a password. Otherwise put your own URL in `.env` and set `TEST_DATABASE_URL`.
@@ -25,7 +39,7 @@ The seed adds 10,000 invented employees, the same ones every time. It skips them
 (cd backend && uv run uvicorn app.main:create_app --factory --port 8000)
 ```
 
-Open http://localhost:8000 and sign in as `hr.manager@acme.example` with the `DEMO_PASSWORD` from your `.env`. Use Chrome or Firefox: the session cookie is Secure, and Safari may not accept it over plain `http://localhost`.
+Open http://localhost:8000 and sign in as `hr.manager@acme.example` with the `DEMO_PASSWORD` from your `.env`. Use Chrome: the session cookie is Secure, and Safari may not accept it over plain `http://localhost`.
 
 To work on the frontend with live reload, keep that running, run `npm run dev` in `frontend/`, and open http://localhost:5173.
 
@@ -43,3 +57,11 @@ With the app running on port 8000, `(cd frontend && npm run e2e)` checks the mai
 
 ## Docker and deployment
 `docker compose up --build` runs the production image with its own database; its `DEMO_PASSWORD` is in `docker-compose.yml`. On Render the password is generated: find it under the service's environment variables. `render.yaml` describes the Render deployment. Each time the container starts, it applies migrations and runs the seed before the app.
+
+## Known limits
+- One role and one account. Real use needs single sign-on and separate accounts.
+- The login limit and the request queues are kept in memory, so they are correct only while one instance runs.
+- Exchange rates are fixed, not live.
+- Deactivation cannot be undone in the app.
+- "Back to insights" returns to the top of the page, not to the row you left.
+- Checked in Google Chrome. Firefox, Safari, a real phone and a screen reader have not been tried.
