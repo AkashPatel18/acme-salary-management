@@ -173,18 +173,18 @@ def _check_row(
     """None if there are errors."""
     code = check_code(errors, row["code"])
     name = check_name(errors, row["name"])
-    hired_on = _parse_date(errors, row["hired_on"], today)
+    currency = reference.currencies.get(row["country"])
+    if currency is None:
+        errors["country"] = "Enter the code of a country in the app, such as DE"
     department = reference.departments.get(_key(row["department"]))
     if department is None:
         errors["department"] = "There is no department with this name"
     title = reference.titles.get(_key(row["title"]))
     if title is None:
         errors["title"] = "There is no job title with this name"
-    currency = reference.currencies.get(row["country"])
+    hired_on = _parse_date(errors, row["hired_on"], today)
     amount = Decimal(0)
-    if currency is None:
-        errors["country"] = "Enter the code of a country in the app, such as DE"
-    else:
+    if currency:  # it decides how many decimals are allowed
         try:
             amount = parse_amount(row["salary"], currency[1])
         except ValueError as error:

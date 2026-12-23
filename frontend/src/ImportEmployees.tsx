@@ -232,7 +232,10 @@ export default function ImportEmployees() {
   const invalid = (saved ?? check.data)?.invalid ?? []
 
   function summary() {
-    if (saved) return invalid.length > 0 && `${haveProblems(invalid.length)} and not added`
+    if (saved) {
+      const were = invalid.length === 1 ? 'was' : 'were'
+      return invalid.length > 0 && `${haveProblems(invalid.length)} and ${were} not added`
+    }
     return check.data && `${valid.length} can be added, ${haveProblems(invalid.length)}`
   }
 
@@ -262,7 +265,7 @@ export default function ImportEmployees() {
           Download a template
         </Link>
       </Box>
-      <Stack direction="row" spacing={2} sx={{ alignItems: 'center' }}>
+      <Stack direction="row" spacing={2} useFlexGap sx={{ alignItems: 'center' }}>
         <input
           ref={input}
           type="file"
