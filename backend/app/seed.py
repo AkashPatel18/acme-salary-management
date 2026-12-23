@@ -1,4 +1,4 @@
-"""Fill an empty database with 10,000 synthetic employees: `python -m app.seed`.
+"""Add 10,000 synthetic employees and the demo account: `python -m app.seed`.
 
 Everyone here is invented. The same data is produced on every run, because the random
 numbers start from a fixed seed and every date is relative to AS_OF, not to the clock.
@@ -20,6 +20,8 @@ from app.models import (
     JobTitle,
     SalaryRecord,
 )
+from app.repositories import accounts
+from app.services import auth
 from app.settings import Settings
 
 AS_OF = date(2026, 12, 1)
@@ -194,14 +196,32 @@ def seed(connection: Connection) -> int:
     return EMPLOYEE_COUNT
 
 
+def ensure_demo_user(connection: Connection, email: str, password: str) -> None:
+    """Create the account if it is missing. An existing password is never changed."""
+    accounts.add_user_if_missing(
+        connection, auth.normalise_email(email), auth.hash_password(password)
+    )
+
+
 def main() -> None:
-    engine = build_engine(Settings().database_url)
-    with engine.begin() as connection:
+    settings = Settings()
+    with build_engine(settings.database_url).begin() as connection:
         added = seed(connection)
+        if settings.demo_password:
+            ensure_demo_user(
+                connection,
+                settings.demo_email,
+                settings.demo_password.get_secret_value(),
+            )
     print(
         f"Added {added} synthetic employees."
         if added
         else "Employees already exist. Nothing was added."
+    )
+    print(
+        f"The demo account is {settings.demo_email}."
+        if settings.demo_password
+        else "DEMO_PASSWORD is not set, so no demo account was added."
     )
 
 
