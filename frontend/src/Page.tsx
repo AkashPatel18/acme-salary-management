@@ -19,6 +19,9 @@ export function focusHeading(id = HEADING) {
 /** A page below the list or the insights: the way back, a heading, and a confirmation of the last change. */
 export default function Page({ title, message, children }: Props) {
   const state = useLocation().state as PageState
+  // The browser stores this, so it can hold anything. A bad search would crash the link.
+  const from: unknown = state?.from
+  const search = typeof from === 'string' && from.startsWith('?') ? from : ''
   useEffect(() => focusHeading(), [title])
   // Not when a message is cleared: that happens as a dialog opens and takes the focus.
   useEffect(() => {
@@ -28,10 +31,10 @@ export default function Page({ title, message, children }: Props) {
   return (
     <Stack spacing={2}>
       <Box>
-        {/* `from` can only fill in the search, so this never leads out of the app. */}
+        {/* Only the search comes from the state, so this never leads out of the app. */}
         <Link
           component={RouterLink}
-          to={{ pathname: state?.insights ? '/insights' : '/', search: state?.from }}
+          to={{ pathname: state?.insights ? '/insights' : '/', search }}
         >
           {state?.insights ? 'Back to insights' : 'Back to employees'}
         </Link>
