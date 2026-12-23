@@ -1,4 +1,3 @@
-import re
 from datetime import date
 from decimal import Decimal
 from typing import Annotated
@@ -12,6 +11,7 @@ from app.repositories.employees import Filters, Sort, Status
 from app.routes.dependencies import CurrentUser, Db, Now
 from app.services import employees, salaries
 from app.services.employees import EmployeeDetails, EmployeePage
+from app.services.rules import ISO_DATE
 from app.services.salaries import SalaryEntry
 
 router = APIRouter()
@@ -29,7 +29,7 @@ BodyId = Annotated[Id, Field(strict=True)]  # a number in JSON, not "1" or true
 
 def _only_iso_text(value: object) -> object:
     """Pydantic alone would also read numbers as seconds since 1970."""
-    if isinstance(value, str) and re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value):
+    if isinstance(value, str) and ISO_DATE.fullmatch(value):
         return value
     raise PydanticCustomError("date_format", "Enter a date as YYYY-MM-DD")
 

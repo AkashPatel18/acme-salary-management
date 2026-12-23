@@ -1,8 +1,11 @@
 """Rules that employees and salaries share. The checks add to `errors`, so that every
 mistake is reported at once."""
 
+import re
 from datetime import date
 from unicodedata import category, normalize
+
+ISO_DATE = re.compile("[0-9]{4}-[0-9]{2}-[0-9]{2}")
 
 
 def tidy(text: str) -> str:

@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
+from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import Connection, Row
@@ -98,7 +99,7 @@ def get_employee(
     )
 
 
-def _check_code(errors: dict[str, str], code: str) -> str:
+def check_code(errors: dict[str, str], code: str) -> str:
     code = code.strip()
     if not any(map(str.isalnum, code)):
         errors["code"] = "Enter a code"
@@ -108,6 +109,30 @@ def _check_code(errors: dict[str, str], code: str) -> str:
         errors["code"] = "Use only the letters A to Z, digits and simple symbols"
     # One spelling for each code lets the unique constraint ignore case.
     return code.upper()
+
+
+def check_name(errors: dict[str, str], name: str) -> str:
+    return check_text(errors, "name", name, 100)
+
+
+def check_hire_date(errors: dict[str, str], hired_on: date, today: date) -> None:
+    if hired_on < EARLIEST_HIRE:
+        errors["hired_on"] = "Enter a date from 1950 onwards"
+    check_year_ahead(errors, "hired_on", hired_on, today)
+
+
+def starting_salary(
+    employee_id: int, hired_on: date, amount: Decimal, currency: str, created_by: int
+) -> dict[str, Any]:
+    """The first salary record, as the repository saves it."""
+    return {
+        "employee_id": employee_id,
+        "amount": amount,
+        "currency_code": currency,
+        "effective_on": hired_on,
+        "reason": "Starting salary",
+        "created_by": created_by,
+    }
 
 
 def _check_job(
@@ -136,12 +161,10 @@ def add_employee(
     today: date,
 ) -> EmployeeDetails:
     errors: dict[str, str] = {}
-    code = _check_code(errors, code)
-    name = check_text(errors, "name", name, 100)
+    code = check_code(errors, code)
+    name = check_name(errors, name)
     _check_job(connection, errors, department, title)
-    if hired_on < EARLIEST_HIRE:
-        errors["hired_on"] = "Enter a date from 1950 onwards"
-    check_year_ahead(errors, "hired_on", hired_on, today)
+    check_hire_date(errors, hired_on, today)
     currency = employees.find_country_currency(connection, country)
     if currency is None:
         errors["country"] = "Choose a country from the list"
@@ -168,14 +191,7 @@ def add_employee(
         raise Conflict("This code is already used")
     employees.add_salary(
         connection,
-        {
-            "employee_id": employee_id,
-            "amount": amount,
-            "currency_code": currency.code,
-            "effective_on": hired_on,
-            "reason": "Starting salary",
-            "created_by": created_by,
-        },
+        starting_salary(employee_id, hired_on, amount, currency.code, created_by),
     )
     return get_employee(connection, employee_id, today)
 
@@ -193,7 +209,7 @@ def edit_employee(
     get_employee(connection, employee_id, today)  # 404 comes before 422
     errors: dict[str, str] = {}
     if name is not None:
-        name = check_text(errors, "name", name, 100)
+        name = check_name(errors, name)
     _check_job(connection, errors, department, title)
     if errors:
         raise InvalidFields(errors)
