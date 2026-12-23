@@ -39,5 +39,7 @@ From the repository root:
 
 Backend tests use `salary_test` and refuse any database whose name does not end in `_test`.
 
+With the app running on port 8000, `(cd frontend && npm run e2e)` checks the main flows in Google Chrome.
+
 ## Docker and deployment
 `docker compose up --build` runs the production image with its own database; its `DEMO_PASSWORD` is in `docker-compose.yml`. On Render the password is generated: find it under the service's environment variables. `render.yaml` describes the Render deployment. Each time the container starts, it applies migrations and runs the seed before the app.

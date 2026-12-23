@@ -16,6 +16,7 @@ Status: approved before any code was written.
 | 10 | One role, HR Manager, with one seeded account | The brief names one user; a second role would be guesswork | Read-only access needs a small change later |
 | 11 | One app serving API and UI | One deployment, no CORS, a stricter cookie | They cannot be scaled separately, which is not needed here |
 | 12 | Limit failed logins per email, for one minute | Slows password guessing without trusting a client address that can be faked behind a proxy | Someone who knows the email can block its login for a minute at a time |
+| 13 | Check at most 2 passwords at once; other logins queue | Each check takes 64 MB, and the host has little memory | A flood of logins would make a real one wait |
 
 ## Performance
 10,000 employees is small for PostgreSQL. The real risks are one query per row, sending every row to the browser, and working out current salaries inefficiently. Plan: paginate, aggregate in SQL, and add the index described in `ARCHITECTURE.md`. Text search starts as a simple `ILIKE`; an extra index is added only if measurements call for it.

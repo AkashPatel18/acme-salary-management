@@ -17,3 +17,4 @@ Claude Code is the orchestrator. It plans with me and delegates to four agents d
 | Scope | The approved plan had two roles | I cut it to HR Manager only, because the brief names one user |
 | S3 tests | The tester agent checked its tests against a throwaway implementation, then broke that in 14 ways to prove the tests catch mistakes | Kept the tests; the developer agent was not allowed to edit them |
 | S3 review | The reviewer agent load-tested login and found that about 100 simultaneous requests froze the app for up to 60 seconds. All tests had passed | Rejected the first idea, a lock around password checks, because measurements showed it made the freeze worse. Requests now queue before taking a thread or connection |
+| S3 browser check | The tester agent found "Sign out" off the edge of a phone screen, which no other test had caught | Fixed the header, and added a phone-width check to the browser test |
