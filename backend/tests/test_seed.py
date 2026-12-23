@@ -2,6 +2,7 @@
 
 from collections import defaultdict
 from collections.abc import Iterator
+from datetime import date
 from decimal import Decimal
 from statistics import median
 from typing import Any
@@ -10,7 +11,7 @@ import pytest
 from sqlalchemy import Connection, Engine, Row, text
 
 from app.models import Base
-from app.seed import AS_OF, seed
+from app.seed import AS_OF, FIRST_NAMES, LAST_NAMES, round_to, seed
 
 # Title, country, amount in local currency and in USD, for everyone now employed.
 CURRENT_PAY = text("""
@@ -52,6 +53,24 @@ def snapshot(connection: Connection) -> dict[str, list[Row[Any]]]:
         )
         for table in Base.metadata.sorted_tables
     }
+
+
+def test_dates_are_relative_to_a_fixed_day_not_the_clock() -> None:
+    assert AS_OF == date(2026, 12, 1)
+
+
+def test_pay_is_rounded_half_up_to_the_step() -> None:
+    assert round_to(Decimal(250), 100) == 300
+    assert round_to(Decimal(249), 100) == 200
+
+
+@pytest.mark.parametrize(
+    "name", ["Diego Costa", "Marco Silva", "Theo Walsh", "Jia Tan"]
+)
+def test_names_of_known_public_figures_cannot_be_generated(name: str) -> None:
+    first, last = name.split()
+
+    assert first not in FIRST_NAMES or last not in LAST_NAMES
 
 
 def test_there_are_exactly_10_000_employees(seeded: Connection) -> None:
@@ -168,6 +187,7 @@ def test_pay_differs_by_country_and_by_title(
     assert len({usd["Engineer", country] for country in countries}) == len(countries)
     assert usd["Engineer", "US"] > usd["Engineer", "IN"]
     for country in countries:
+        assert 20_000 < usd["Engineer", country] < 200_000
         assert (
             usd["Engineer", country]
             < usd["Senior Engineer", country]
