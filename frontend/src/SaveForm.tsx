@@ -39,7 +39,6 @@ export default function SaveForm(props: Props) {
   }, [errors])
 
   const save = useMutation({
-    mutationKey: ['save'],
     mutationFn: () => api<EmployeeDetails>(path, { method, body: JSON.stringify(values) }),
     onSuccess: async (employee) => {
       const queryKey = employeeKey(employee.id)
@@ -52,8 +51,7 @@ export default function SaveForm(props: Props) {
 
   function submit(event: FormEvent) {
     event.preventDefault()
-    // Unlike save.isPending, this is already true for a second click in the same instant.
-    if (queryClient.isMutating({ mutationKey: ['save'] })) return
+    if (save.isPending) return
     const empty = Object.keys(values).filter((name) => !values[name].trim())
     setErrors(Object.fromEntries(empty.map((name) => [name, 'Fill in this field'])))
     if (empty.length === 0) save.mutate(undefined, { onSuccess: onSaved })
