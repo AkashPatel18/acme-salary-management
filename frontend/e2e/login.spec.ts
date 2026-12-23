@@ -21,6 +21,10 @@ test('the HR Manager signs in, stays signed in after a refresh, and signs out', 
   await signIn.click()
   await expect(signOut).toBeVisible()
   await expect(page.getByText(EMAIL)).toBeVisible()
+  const desktop = page.viewportSize()!
+  await page.setViewportSize({ width: 360, height: 740 }) // a phone
+  await expect(signOut).toBeInViewport({ ratio: 1 })
+  await page.setViewportSize(desktop)
 
   await page.reload()
   await expect(signOut).toBeVisible()
