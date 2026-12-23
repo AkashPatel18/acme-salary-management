@@ -9,8 +9,12 @@ class Base(DeclarativeBase):
 def build_engine(database_url: str) -> Engine:
     # pool_pre_ping replaces connections that died while the app or database was idle.
     # connect_timeout stops a request hanging when the database cannot be reached.
+    # hide_parameters keeps salaries and other values out of error messages and logs.
     return create_engine(
-        database_url, pool_pre_ping=True, connect_args={"connect_timeout": 3}
+        database_url,
+        pool_pre_ping=True,
+        hide_parameters=True,
+        connect_args={"connect_timeout": 3},
     )
 
 

@@ -68,16 +68,16 @@ RAISES = [  # reason, share of raises, smallest and largest raise in percent
 
 FIRST_NAMES = """
     Aiko Amara Anders Anika Arjun Bela Bruno Carmen Chen Clara Daniel Deepa Diego Elena
-    Emre Farah Felix Grace Hana Haruto Ines Isaac Ivan Jia Jonas Kavya Kenji Lara Leo
+    Emre Farah Felix Grace Hana Haruto Ines Isaac Ivan Jonas Juno Kavya Kenji Lara Leo
     Lina Marco Maya Mei Nadia Nikhil Noor Omar Oscar Priya Rahul Rosa Sana Simon Sofia
     Tara Theo Uma Victor Wei Yuki
 """.split()
 LAST_NAMES = """
-    Abbott Adeyemi Bauer Becker Bose Castillo Chandra Costa Dalton Das Ellis Endo
+    Abbott Adeyemi Bauer Becker Bose Castillo Chandra Corbin Dalton Das Ellis Endo
     Fischer Fraser Garcia Goh Gupta Hayashi Hughes Ito Iyer Jansen Joshi Kaur Keller
     Khan Koh Kumar Lang Lim Marsh Mehta Mori Nair Nakano Novak Okafor Ong Park Patil
-    Quinn Rao Reyes Saito Schmitt Shah Silva Sinclair Tan Teo Thorne Ueda Vance
-    Varga Walsh Weber Wong Yamada Young Zimmer
+    Quinn Rao Reyes Saito Schmitt Shah Sinclair Sorensen Tan Teo Thorne Ueda Vance
+    Varga Waldron Weber Wong Yamada Young Zimmer
 """.split()
 
 Rows = list[dict[str, Any]]
