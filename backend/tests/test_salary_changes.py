@@ -4,7 +4,7 @@ import json
 import logging
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Any
 
 import pytest
@@ -14,6 +14,7 @@ from sqlalchemy import Engine, event, text
 
 from app.repositories.accounts import User
 from app.routes.dependencies import require_user
+from app.services import salaries
 from tests.conftest import EMAIL, FakeClock, Hire
 from tests.helpers import invalid_fields, wait_for_blocked_requests
 from tests.test_access import protected_endpoints
@@ -309,6 +310,34 @@ def test_a_change_waits_for_a_simultaneous_deactivation_and_is_then_refused(
 
         assert answer.result(timeout=5).status_code == 409
     assert len(saved_records(engine)) == 1
+
+
+def test_a_change_waits_for_another_one_and_takes_it_into_account(
+    api: TestClient, hire: Hire, engine: Engine
+) -> None:
+    employee_id = hire("E1")
+    day = date(2026, 1, 5)
+    with ThreadPoolExecutor() as threads, engine.connect() as other:
+        first = salaries.add_salary(
+            other,
+            employee_id,
+            amount="60000",
+            effective_on=day,
+            reason="Promotion",
+            created_by=1,
+            today=day,
+        )
+        answer = threads.submit(add, api, employee_id)
+        wait_for_blocked_requests(engine, 1)
+        other.commit()
+
+        assert answer.result(timeout=5)["status"] == "current"
+    assert first.status == "current"  # it was, until the second one
+    assert amounts_and_statuses(api, employee_id) == [
+        ("61000.50", "current"),
+        ("60000.00", "replaced"),
+        ("50000.00", "past"),
+    ]
 
 
 def test_the_number_of_queries_does_not_grow_with_the_history(
