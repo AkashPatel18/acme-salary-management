@@ -27,8 +27,9 @@ function Account({ email }: { email: string }) {
       {logout.isError && (
         <Typography role="alert">Could not sign out. Try again.</Typography>
       )}
-      <Typography>{email}</Typography>
-      <Button color="inherit" onClick={() => logout.mutate()}>
+      {/* There is no room for the email on a phone. */}
+      <Typography sx={{ display: { xs: 'none', sm: 'block' } }}>{email}</Typography>
+      <Button color="inherit" sx={{ whiteSpace: 'nowrap', flexShrink: 0 }} onClick={() => logout.mutate()}>
         Sign out
       </Button>
     </>
@@ -57,7 +58,7 @@ export default function App() {
     <>
       <AppBar position="static">
         <Toolbar sx={{ gap: 2 }}>
-          <Typography variant="h6" component="h1" sx={{ flexGrow: 1 }}>
+          <Typography variant="h6" component="h1" noWrap sx={{ flexGrow: 1 }}>
             ACME Salary Management
           </Typography>
           {me.data && <Account email={me.data.email} />}
