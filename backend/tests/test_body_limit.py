@@ -7,9 +7,12 @@ from collections.abc import Iterator
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from sqlalchemy import delete
 
 from app.db import MAX_CONNECTIONS
+from app.models import Session
 from tests.conftest import EMAIL, PASSWORD, Hire
+from tests.helpers import CSV
 
 IMPORTS = ["/api/employees/import/preview", "/api/employees/import"]
 JSON = {"content-type": "application/json"}
@@ -88,7 +91,7 @@ def test_an_imported_file_can_have_300_000_bytes(
     def status(size: int) -> int:
         body = b"\n" * size
         content = body if sends_length else in_two_parts(body)
-        return api.post(path, content=content).status_code
+        return api.post(path, content=content, headers=CSV).status_code
 
     assert status(300_000) == 422  # it was read, and is empty
     assert status(300_001) == 413
@@ -109,7 +112,36 @@ def test_a_slow_upload_does_not_keep_others_from_the_database(
             in_use.append((app.state.engine.pool.checkedout(), MAX_CONNECTIONS - free))
             yield part
 
-    response = login_client.post(path, content=slow_file())
+    response = login_client.post(path, content=slow_file(), headers=CSV)
 
     assert response.status_code == 422
     assert in_use == [(0, 0), (0, 0)]
+
+
+@pytest.mark.parametrize("content_type", ["text/plain", "application/json", None])
+@pytest.mark.parametrize("path", IMPORTS)
+def test_an_import_must_say_that_it_is_csv(
+    api: TestClient, path: str, content_type: str | None
+) -> None:
+    """Another origin can send plain text without asking first, but not CSV."""
+    headers = {"content-type": content_type} if content_type else {}
+
+    assert api.post(path, content=b"x", headers=headers).status_code == 415
+
+
+def test_signing_out_during_an_upload_stops_the_import(
+    login_client: TestClient,
+) -> None:
+    app = login_client.app
+    assert isinstance(app, FastAPI)
+    login_client.post("/api/auth/login", json={"email": EMAIL, "password": PASSWORD})
+
+    def file() -> Iterator[bytes]:
+        yield b"code,name,country,department,title,hired_on,salary\n"
+        with app.state.engine.begin() as connection:
+            connection.execute(delete(Session))
+        yield b"E1,Ana Lang,DE,Sales,Engineer,2025-03-01,85000.10"
+
+    response = login_client.post(IMPORTS[1], content=file(), headers=CSV)
+
+    assert response.status_code == 401

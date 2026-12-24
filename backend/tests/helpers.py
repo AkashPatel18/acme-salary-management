@@ -6,6 +6,8 @@ from typing import Any
 import pytest
 from sqlalchemy import Engine, text
 
+CSV = {"content-type": "text/csv"}
+
 
 def invalid_fields(response: Any) -> list[str]:
     """The fields named by a 422, after checking that it has the one agreed shape."""
