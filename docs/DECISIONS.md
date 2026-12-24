@@ -34,6 +34,7 @@ The first 11 were approved before any code was written, and number 10 changed la
 | 28 | Pay range and band counts are two queries | Simple SQL | If a salary is saved in the milliseconds between them, the chart can miss that person until it is reloaded |
 | 29 | An import adds the valid rows and reports the others | HR can correct those and upload the whole file again; people already added are refused by their code | The second upload lists them among the problems, with a note that they can be ignored |
 | 30 | An import takes at most 1,000 rows, and dates only as YYYY-MM-DD | Everybody can be seen before saving. 03/04/2026 means two different days | Larger files must be split, and Excel users must set the date format |
+| 31 | One theme file sets the whole look: compact, quiet greys and one accent, in light and dark, inspired by Linear | HR works in tables all day, so data should stand out and not the controls | Inter is bundled with the app, which adds up to 224 KB of fonts; a browser loads only the parts it needs |
 
 ## Performance
 10,000 employees is small for PostgreSQL. The real risks are one query per row, sending every row to the browser, and working out current salaries inefficiently. Plan: paginate, aggregate in SQL, and add the index described in `ARCHITECTURE.md`. Text search starts as a simple `ILIKE`; an extra index is added only if measurements call for it.
