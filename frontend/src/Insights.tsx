@@ -65,7 +65,7 @@ interface Outlier {
 const TABLE = {
   whiteSpace: 'nowrap',
   fontVariantNumeric: 'tabular-nums', // digits of one width, so that amounts line up
-  '& th, & td': { px: { xs: 1, sm: 2 } },
+  '& th, & td': { px: { xs: 1, sm: 1.25 } },
 }
 
 /** Loads one section with the filters in the address, and with choices of its own. */
@@ -184,7 +184,9 @@ function Totals() {
         <Typography color="textSecondary">{label}</Typography>
         <Typography
           sx={{
-            fontSize: 'clamp(1.25rem, 6.5vw, 2.5rem)', // keeps the payroll on one line on a phone
+            fontSize: 'clamp(1.25rem, 6vw, 2rem)', // keeps the payroll on one line on a phone
+            fontWeight: 600,
+            letterSpacing: '-0.02em',
             fontVariantNumeric: 'tabular-nums',
             overflowWrap: 'anywhere',
           }}
@@ -316,6 +318,7 @@ function PayDistribution() {
                 minWidth: headcount ? 2 : 0, // one person among thousands still shows
                 height: { xs: 8, md: 16 },
                 bgcolor: 'primary.main',
+                borderRadius: '2px',
                 forcedColorAdjust: 'none', // high contrast modes would remove the colour
               }}
             />

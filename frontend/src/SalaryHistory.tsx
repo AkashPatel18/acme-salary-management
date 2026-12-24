@@ -25,6 +25,12 @@ const STATUS = {
   not_applied: 'Not applied, starts after the leaving date',
 }
 
+// The text says the same, so nobody depends on the colour.
+const DOTS: Partial<Record<SalaryRecord['status'], string>> = {
+  current: 'success.main',
+  planned: 'primary.main',
+}
+
 export default function SalaryHistory({ employee }: { employee: EmployeeDetails }) {
   const api = useApi()
   const heading = useRef<HTMLHeadingElement>(null)
@@ -87,7 +93,20 @@ export default function SalaryHistory({ employee }: { employee: EmployeeDetails 
                     {formatMoney(record.salary)}
                   </TableCell>
                   <TableCell sx={{ whiteSpace: 'nowrap' }}>{formatDate(record.effective_on)}</TableCell>
-                  <TableCell sx={{ minWidth: 84 }}>{statusText(record.status)}</TableCell>
+                  <TableCell sx={{ minWidth: 84 }}>
+                    <Box
+                      component="span"
+                      sx={{
+                        display: 'inline-block',
+                        width: 7,
+                        height: 7,
+                        mr: 1,
+                        borderRadius: '50%',
+                        bgcolor: DOTS[record.status] ?? 'text.disabled',
+                      }}
+                    />
+                    {statusText(record.status)}
+                  </TableCell>
                   <TableCell sx={{ minWidth: 200, overflowWrap: 'anywhere' }}>{record.reason}</TableCell>
                   <TableCell>{record.created_by ?? 'Imported'}</TableCell>
                 </TableRow>

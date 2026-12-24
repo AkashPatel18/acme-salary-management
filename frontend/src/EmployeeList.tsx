@@ -171,26 +171,32 @@ export default function EmployeeList() {
 
   return (
     <Stack spacing={2}>
-      <Box>
-        <Typography variant="h5" component="h2" ref={heading} tabIndex={-1} sx={{ outline: 'none' }}>
-          Employees
-        </Typography>
-        <Typography role="status">
-          {employees.data &&
-            `${employees.data.total.toLocaleString('en')} ${employees.data.total === 1 ? 'employee' : 'employees'}`}
-        </Typography>
-        <Typography variant="body2" color="textSecondary">
-          Salary is annual gross pay in local currency. Sorting by salary compares values in USD
-          at fixed rates{rateDate && ` from ${formatDate(rateDate)}`}.
-        </Typography>
-      </Box>
-      <Stack direction="row" spacing={1}>
-        <Button variant="contained" component={RouterLink} to="/employees/new" state={{ from: search }}>
-          Add employee
-        </Button>
-        <Button variant="outlined" component={RouterLink} to="/employees/import" state={{ from: search }}>
-          Import CSV
-        </Button>
+      <Stack
+        direction={{ xs: 'column', md: 'row' }}
+        spacing={2}
+        sx={{ justifyContent: 'space-between' }}
+      >
+        <Box>
+          <Typography variant="h5" component="h2" ref={heading} tabIndex={-1} sx={{ outline: 'none' }}>
+            Employees
+          </Typography>
+          <Typography role="status">
+            {employees.data &&
+              `${employees.data.total.toLocaleString('en')} ${employees.data.total === 1 ? 'employee' : 'employees'}`}
+          </Typography>
+          <Typography variant="body2" color="textSecondary">
+            Salary is annual gross pay in local currency. Sorting by salary compares values in USD
+            at fixed rates{rateDate && ` from ${formatDate(rateDate)}`}.
+          </Typography>
+        </Box>
+        <Stack direction="row" spacing={1} sx={{ alignItems: 'flex-start', flexShrink: 0 }}>
+          <Button variant="contained" component={RouterLink} to="/employees/new" state={{ from: search }}>
+            Add employee
+          </Button>
+          <Button variant="outlined" component={RouterLink} to="/employees/import" state={{ from: search }}>
+            Import CSV
+          </Button>
+        </Stack>
       </Stack>
       <EmployeeFilters key={timesCleared} reference={reference.data} />
       {/* The space is always there, so that the table does not jump. */}
