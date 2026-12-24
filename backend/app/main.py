@@ -44,10 +44,12 @@ def create_app(
     app.state.login_slots = Semaphore(2)  # one password check takes 64 MB
 
     @app.middleware("http")
-    async def never_store_api_answers(
+    async def set_headers(
         request: Request, call_next: Callable[[Request], Awaitable[Response]]
     ) -> Response:
         response = await call_next(request)
+        response.headers["x-frame-options"] = "DENY"
+        response.headers["x-content-type-options"] = "nosniff"
         if request.url.path.startswith("/api"):
             response.headers["cache-control"] = "no-store"
         return response
