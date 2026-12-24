@@ -72,11 +72,11 @@ All paths start with `/api`. Everything except health and login needs a session.
 | `GET /insights/outliers` | Signed in | People far from the median for their title and country: `pay` (`below` or `above`), `page`, `page_size` |
 
 Money is sent as a string with a currency code: `{"amount": "85000.00", "currency": "EUR"}`.
-Errors: 401 not signed in, 404 not found, 409 conflict, 413 request too large, 422 invalid input, 429 too many login attempts. A 422 names each invalid field but never repeats its value.
+Errors: 401 not signed in, 404 not found, 409 conflict, 413 request too large, 415 not a CSV file, 422 invalid input, 429 too many login attempts. A 422 names each invalid field but never repeats its value.
 
 ## Security
 - Passwords are hashed with Argon2. The session token is random, and only its hash is stored.
-- The cookie is HttpOnly, Secure and SameSite=Strict.
+- The cookie is HttpOnly, Secure and SameSite=Strict. The app cannot be shown inside another site's frame.
 - After 5 failed logins for an email within a minute, further attempts get 429 until the minute has passed. The count is in memory, which is correct only while one instance runs.
 - The demo account's password comes from the `DEMO_PASSWORD` environment variable, never from git.
 - Requests over 16 KB are refused, because FastAPI reads JSON before the session is checked. An import takes a CSV file of up to 300 KB, and reads it only after the check.

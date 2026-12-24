@@ -1,6 +1,6 @@
 # Decisions and trade-offs
 
-Status: approved before any code was written.
+The first 11 were approved before any code was written, and number 10 changed later. The rest were added as the slices were built.
 
 | # | Decision | Why | Cost |
 |---|---|---|---|

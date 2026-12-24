@@ -44,7 +44,7 @@
 - Medians are correct for odd, even and empty groups. Distribution covers one country at a time.
 - Outliers follow decision 7 and link to the employee.
 
-## [ ] S8 CSV import (light, optional)
+## [x] S8 CSV import (light, optional)
 - Valid rows are previewed before saving; every invalid row is reported with its line number and reason.
 
 ## [ ] Ship

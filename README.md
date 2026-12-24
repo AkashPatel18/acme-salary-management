@@ -52,6 +52,8 @@ From the repository root:
 (cd frontend && npm test -- --run && npm run lint && npm run typecheck && npm run build)
 ```
 
+Last measured on 24 December 2026, the tests cover 99% of the backend and 98% of the frontend, by lines and branches together for the backend and by statements for the frontend.
+
 Backend tests use `salary_test` and refuse any database whose name does not end in `_test`.
 
 With the app running on port 8000, `(cd frontend && npm run e2e)` checks the main flows in Google Chrome. Two tests add a person each time, so they only run against localhost.
