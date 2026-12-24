@@ -21,7 +21,7 @@ Replace the Excel files ACME's HR team uses for 10,000 employees in several coun
 | Salary changes | Record a new salary with a date and reason; see the full history and who made each change |
 | Insights | Headcount and total payroll; minimum, median, average and maximum pay by country, department and title; distribution; outliers |
 | Seed data | 10,000 synthetic employees, identical on every run |
-| CSV import | Only if everything else is finished |
+| CSV import | Check a file of new employees, see every problem by line, then add the valid rows. Built last |
 
 **Salary** means annual gross pay in the local currency of the employee's country. Cross-country figures are converted to USD using fixed rates, with the rate date shown.
 

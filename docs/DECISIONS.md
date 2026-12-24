@@ -32,6 +32,8 @@ Status: approved before any code was written.
 | 26 | Distribution bands are 1, 2 or 5 times a power of ten wide: the narrowest that needs at most 20 bands | Round edges in every currency, with no settings | Two countries can have different band widths |
 | 27 | Insights hide the old figures while a new filter loads, and show an error when offline | A total under the wrong country is worse than a short wait | Sections are briefly empty |
 | 28 | Pay range and band counts are two queries | Simple SQL | If a salary is saved in the milliseconds between them, the chart can miss that person until it is reloaded |
+| 29 | An import adds the valid rows and reports the others | HR can correct those and upload the whole file again; people already added are refused by their code | The second upload lists them among the problems, with a note that they can be ignored |
+| 30 | An import takes at most 1,000 rows, and dates only as YYYY-MM-DD | Everybody can be seen before saving. 03/04/2026 means two different days | Larger files must be split, and Excel users must set the date format |
 
 ## Performance
 10,000 employees is small for PostgreSQL. The real risks are one query per row, sending every row to the browser, and working out current salaries inefficiently. Plan: paginate, aggregate in SQL, and add the index described in `ARCHITECTURE.md`. Text search starts as a simple `ILIKE`; an extra index is added only if measurements call for it.
@@ -50,6 +52,8 @@ No extra index was needed. Measured on a laptop with 10,000 employees, 20 reques
 | Insights: breakdown by title | 20 ms | 30 ms |
 | Insights: distribution in India | 13 ms | 17 ms |
 | Insights: outliers | 54 ms | 70 ms |
+| Import: check 1,000 rows | 22 ms | 38 ms |
+| Import: save 1,000 rows | 202 ms | 222 ms |
 
 Outliers are slowest because each request works out the median of every title in every country. That is fast enough for one HR team, so nothing is cached and the figures are always current.
 

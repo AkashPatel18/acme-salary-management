@@ -7,6 +7,7 @@ Salary records and pay insights for ACME's HR Manager. One app: FastAPI serves t
 ## What it does
 - **Employees:** search, filter and sort 10,000 people; add, edit and deactivate them.
 - **Salaries:** record changes with a date and a reason. Nothing is overwritten, so corrections and planned raises stay visible.
+- **CSV import:** add up to 1,000 people from a file. Every problem is listed by line before anything is saved.
 - **Insights:** total payroll, typical pay by country, department and title, how pay is spread, and who is paid far from others in the same job and country.
 
 ## Documents
@@ -53,7 +54,7 @@ From the repository root:
 
 Backend tests use `salary_test` and refuse any database whose name does not end in `_test`.
 
-With the app running on port 8000, `(cd frontend && npm run e2e)` checks the main flows in Google Chrome. One test adds a person each time, so it only runs against localhost.
+With the app running on port 8000, `(cd frontend && npm run e2e)` checks the main flows in Google Chrome. Two tests add a person each time, so they only run against localhost.
 
 ## Docker and deployment
 `docker compose up --build` runs the production image with its own database; its `DEMO_PASSWORD` is in `docker-compose.yml`. On Render the password is generated: find it under the service's environment variables. `render.yaml` describes the Render deployment. Each time the container starts, it applies migrations and runs the seed before the app.
@@ -61,6 +62,7 @@ With the app running on port 8000, `(cd frontend && npm run e2e)` checks the mai
 ## Known limits
 - One role and one account. Real use needs single sign-on and separate accounts.
 - The login limit and the request queues are kept in memory, so they are correct only while one instance runs.
+- An import accepts dates only as YYYY-MM-DD. It has not been tried with a file saved by Excel itself.
 - Exchange rates are fixed, not live.
 - Deactivation cannot be undone in the app.
 - "Back to insights" returns to the top of the page, not to the row you left.
