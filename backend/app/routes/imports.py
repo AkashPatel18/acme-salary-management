@@ -1,30 +1,43 @@
+"""The file is the request body itself. FastAPI would read a body parameter before the
+session check, so anybody could use up the memory with it."""
+
 from typing import Annotated
 
-from fastapi import APIRouter
-from pydantic import BaseModel, ConfigDict, Field
+from fastapi import APIRouter, Depends, HTTPException, Request
+from starlette.requests import ClientDisconnect
 
-from app.routes.dependencies import CurrentUser, Db, Now
+from app.repositories.accounts import User
+from app.routes.dependencies import Db, Now, require_user_before_upload
 from app.services import imports
+from app.services.errors import InvalidFields
 from app.services.imports import Import, Preview
 
-MOST_CHARACTERS = 300_000  # about three times a full file of 1,000 rows
-# More than the rest of the app allows. JSON can write a character as six bytes.
-LARGEST_BODY = 2_000_000
+LARGEST_FILE = 300_000  # bytes, about three times a full file of 1,000 rows
 
 router = APIRouter(prefix="/employees/import")
 
-
-class CsvFile(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    csv: Annotated[str, Field(max_length=MOST_CHARACTERS)]
+Uploader = Annotated[User, Depends(require_user_before_upload)]
 
 
-@router.post("/preview", max_body_size=LARGEST_BODY)
-def preview(file: CsvFile, db: Db, now: Now) -> Preview:
-    return imports.check_file(db, file.csv, now.date())
+async def read_file(request: Request, _: Uploader) -> str:
+    try:
+        return (await request.body()).decode()
+    except UnicodeDecodeError:
+        raise InvalidFields({"csv": "This file is not UTF-8 text"}) from None
+    except ClientDisconnect:  # nobody is left to answer, and it is not an error to log
+        raise HTTPException(400) from None
 
 
-@router.post("", max_body_size=LARGEST_BODY)
-def import_employees(file: CsvFile, db: Db, now: Now, user: CurrentUser) -> Import:
-    return imports.import_file(db, file.csv, created_by=user.id, today=now.date())
+CsvFile = Annotated[str, Depends(read_file)]
+
+
+# FastAPI fills in the parameters in this order. The file comes before the database, so
+# that a slow upload does not hold a connection.
+@router.post("/preview", max_body_size=LARGEST_FILE)
+def preview(csv: CsvFile, db: Db, now: Now) -> Preview:
+    return imports.check_file(db, csv, now.date())
+
+
+@router.post("", max_body_size=LARGEST_FILE)
+def import_employees(csv: CsvFile, db: Db, now: Now, user: Uploader) -> Import:
+    return imports.import_file(db, csv, created_by=user.id, today=now.date())

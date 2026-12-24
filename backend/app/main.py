@@ -33,9 +33,9 @@ def create_app(
         title="ACME Salary Management",
         lifespan=lifespan,
         openapi_url=None,  # also turns off the docs pages: the schema is not public
-        # FastAPI reads the body before the session is checked. Without a limit, anybody
-        # could use up the memory with one large request.
-        max_body_size=64_000,  # in bytes
+        # In bytes. FastAPI parses JSON before the session check, and small objects take
+        # about 25 times their size in memory. The longest valid form is under 5,000.
+        max_body_size=16_000,
     )
     app.state.engine = engine
     app.state.clock = clock
@@ -54,13 +54,14 @@ def create_app(
 
     handle_errors(app)
 
-    # Only these two are public. Add every other router to `private`.
+    # Only the first two are public. Add every other router to `private`. The import
+    # checks the session itself, so that it can do so before a slow upload.
     app.include_router(health.router, prefix="/api")
     app.include_router(auth.public_router, prefix="/api")
+    app.include_router(imports.router, prefix="/api")
     private = APIRouter(prefix="/api", dependencies=[Depends(require_user)])
     private.include_router(auth.router)
     private.include_router(employees.router)
-    private.include_router(imports.router)
     private.include_router(insights.router)
     app.include_router(private)
 

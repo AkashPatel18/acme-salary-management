@@ -5,6 +5,7 @@ from datetime import datetime
 from typing import Annotated
 
 from fastapi import Cookie, Depends, HTTPException, Request
+from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import Connection
 
 from app.repositories.accounts import User
@@ -63,3 +64,18 @@ def require_user(token: SessionToken, connection: Db, now: Now) -> User:
 
 
 CurrentUser = Annotated[User, Depends(require_user)]
+
+
+async def require_user_before_upload(
+    token: SessionToken, request: Request, now: Now
+) -> User:
+    """The same check, for routes that read a large body afterwards. Db stays open until
+    the route has finished, so a few slow uploads could keep everybody else waiting.
+    This returns its connection at once."""
+
+    def check() -> User:
+        with request.app.state.engine.begin() as connection:
+            return require_user(token, connection, now)
+
+    async with request.app.state.db_slots:
+        return await run_in_threadpool(check)

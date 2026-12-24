@@ -16,7 +16,7 @@ from app.db import build_engine
 from app.main import create_app
 from app.models import Employee, SalaryRecord
 from app.repositories.accounts import User
-from app.routes.dependencies import require_user
+from app.routes.dependencies import require_user, require_user_before_upload
 from app.settings import Settings
 
 TEST_DATABASE_URL = os.environ.get(
@@ -150,7 +150,8 @@ Hire = Callable[..., int]
 def app(engine: Engine, database_url: str, clock: FakeClock) -> Iterator[FastAPI]:
     """Signed in, without the slow password check. test_access.py covers sessions."""
     app = create_app(Settings(database_url=database_url, static_dir=Path()), clock)
-    app.dependency_overrides[require_user] = lambda: User(1, EMAIL)
+    for check in (require_user, require_user_before_upload):
+        app.dependency_overrides[check] = lambda: User(1, EMAIL)
     with engine.begin() as connection:
         connection.execute(text(REFERENCE_ROWS))
     yield app

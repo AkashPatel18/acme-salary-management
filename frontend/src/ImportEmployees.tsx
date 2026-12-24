@@ -39,7 +39,8 @@ interface InvalidRow {
   errors: Record<string, string> // by column, or under "row" for the row as a whole
 }
 
-const LARGEST = 300_000 // bytes
+const LARGEST = 300_000 // bytes, the API's own limit
+const CSV = { 'Content-Type': 'text/csv' } // the file itself, not JSON
 const ALREADY_USED = 'This code is already used' // the API's reason, in services/imports.py
 const TEMPLATE = [
   'code,name,country,department,title,hired_on,salary',
@@ -187,21 +188,21 @@ export default function ImportEmployees() {
     networkMode: 'always', // offline, fail at once instead of waiting
     mutationFn: async (file: File) => {
       const csv = await readText(file)
-      const body = JSON.stringify({ csv })
       const rows = await api<{ valid: ValidRow[]; invalid: InvalidRow[] }>(
         '/api/employees/import/preview',
-        { method: 'POST', body },
+        { method: 'POST', headers: CSV, body: csv },
       )
-      return { ...rows, body } // the import sends exactly what was checked
+      return { ...rows, csv } // the import sends exactly what was checked
     },
   })
   const save = useMutation({
     mutationKey: SAVE,
     networkMode: 'always',
-    mutationFn: (body: string) =>
+    mutationFn: (csv: string) =>
       api<{ added: number; invalid: InvalidRow[] }>('/api/employees/import', {
         method: 'POST',
-        body,
+        headers: CSV,
+        body: csv,
       }),
     onSuccess: () => forgetLists(queryClient),
   })
@@ -221,7 +222,7 @@ export default function ImportEmployees() {
   function add() {
     if (!check.data || isSaving()) return
     // The button disappears, and would take the focus with it.
-    save.mutate(check.data.body, { onSuccess: () => focusHeading() })
+    save.mutate(check.data.csv, { onSuccess: () => focusHeading() })
   }
   /** For buttons that disappear, which would take the keyboard focus with them. */
   function andFocusHeading(action: () => void) {
