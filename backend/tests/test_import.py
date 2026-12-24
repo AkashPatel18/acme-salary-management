@@ -20,7 +20,7 @@ COLUMNS = HEADER.split(",")
 
 def preview(api: TestClient, *lines: str) -> dict[str, Any]:
     response = api.post(
-        "/api/employees/import/preview", json={"csv": "\n".join([HEADER, *lines])}
+        "/api/employees/import/preview", content="\n".join([HEADER, *lines])
     )
     assert response.status_code == 200, response.text
     answer: dict[str, Any] = response.json()
@@ -61,7 +61,7 @@ def count(engine: Engine, table: str) -> int:
 def test_a_preview_shows_who_would_be_added_and_saves_nothing(
     api: TestClient, engine: Engine, csv: str
 ) -> None:
-    response = api.post("/api/employees/import/preview", json={"csv": csv})
+    response = api.post("/api/employees/import/preview", content=csv)
 
     assert response.status_code == 200, response.text
     [person] = response.json()["valid"]
@@ -91,13 +91,13 @@ def test_a_preview_shows_who_would_be_added_and_saves_nothing(
         pytest.param(f"{HEADER},Code\n{ANA},E2", "more than once", id="repeated"),
         pytest.param(f'{HEADER}\n{ANA}\nE2,"Zedquux', "line 3", id="open quote"),
         pytest.param("\n".join([HEADER, *[ANA] * 1001]), "1,000", id="too many rows"),
-        pytest.param(HEADER + " " * 300_000, "300000", id="too long"),
+        pytest.param(HEADER.encode("utf-16"), "UTF-8", id="not UTF-8"),
     ],
 )
 def test_a_file_that_cannot_be_read_gives_one_reason_and_saves_nothing(
-    api: TestClient, engine: Engine, path: str, csv: str, reason: str
+    api: TestClient, engine: Engine, path: str, csv: str | bytes, reason: str
 ) -> None:
-    response = api.post(f"/api/employees/{path}", json={"csv": csv})
+    response = api.post(f"/api/employees/{path}", content=csv)
 
     assert invalid_fields(response) == ["csv"]
     assert reason in response.json()["detail"][0]["msg"]
@@ -109,7 +109,7 @@ def test_only_the_first_line_decides_the_separator(api: TestClient) -> None:
     # Some programs end lines with a carriage return alone.
     csv = f"{HEADER}\r{row(name='Ana; Lang')}\r"
 
-    response = api.post("/api/employees/import/preview", json={"csv": csv})
+    response = api.post("/api/employees/import/preview", content=csv)
 
     assert [person["name"] for person in response.json()["valid"]] == ["Ana; Lang"]
 
@@ -220,7 +220,7 @@ def test_an_import_adds_the_valid_rows_as_the_form_would(
     yen = row(code="E2", country="JP", salary="5400000", department="engineering")
     csv = "\n".join([HEADER, row(code="E3"), yen, row(code="E4", salary="0")])
 
-    response = api.post("/api/employees/import", json={"csv": csv})
+    response = api.post("/api/employees/import", content=csv)
 
     assert response.status_code == 200, response.text
     assert response.json()["added"] == 2
@@ -246,7 +246,7 @@ def test_an_import_adds_the_valid_rows_as_the_form_would(
 
     assert everything(people[2]["id"]) == everything(by_hand.json()["id"])
 
-    again = api.post("/api/employees/import", json={"csv": csv})
+    again = api.post("/api/employees/import", content=csv)
     assert again.json()["added"] == 0
     assert count(engine, "employee") == count(engine, "salary_record") == 3
 
@@ -266,7 +266,7 @@ def test_a_code_taken_during_the_import_is_409_and_saves_nothing(
     csv = "\n".join([HEADER, row(code="E1"), row(code="E2"), row(code="E3")])
     with ThreadPoolExecutor() as threads, engine.connect() as other:
         other.execute(insert(Employee), rival)
-        answer = threads.submit(api.post, "/api/employees/import", json={"csv": csv})
+        answer = threads.submit(api.post, "/api/employees/import", content=csv)
         wait_for_blocked_requests(engine, 1)
         other.commit()
 
@@ -289,7 +289,7 @@ def test_the_number_of_queries_does_not_grow_with_the_file(
         queries.clear()
         lines = [row(code=f"{prefix}{number}") for number in range(rows)]
         response = api.post(
-            f"/api/employees/{path}", json={"csv": "\n".join([HEADER, *lines])}
+            f"/api/employees/{path}", content="\n".join([HEADER, *lines])
         )
         assert response.json()["invalid"] == []
         return len(queries)

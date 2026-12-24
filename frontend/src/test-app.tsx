@@ -24,7 +24,10 @@ export function open(url: string, answers: Answers) {
     const request = `${init.method ?? 'GET'} ${path.split('?')[0]}`
     if (!all[request] && noHistory.test(request)) return Response.json({ items: [] })
     if (!all[request]) throw new Error(`Unexpected request: ${request}`)
-    if (init.method) changes.push({ request, body: JSON.parse(String(init.body)) })
+    if (init.method) {
+      const isCsv = new Headers(init.headers).get('Content-Type') === 'text/csv'
+      changes.push({ request, body: isCsv ? init.body : JSON.parse(String(init.body)) })
+    }
     return all[request]()
   })
   renderApp()

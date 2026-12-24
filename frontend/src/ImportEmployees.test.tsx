@@ -89,7 +89,7 @@ test('a file is checked, and saved once after a double click', async () => {
   expect(screen.queryByRole('button', { name: /^Add/ })).not.toBeInTheDocument()
   expect(screen.getByRole('table')).toHaveTextContent('Enter an amount above 0')
   expect(sent.filter(({ request }) => request === IMPORT)).toHaveLength(1)
-  expect(sent.map(({ body }) => body)).toEqual(Array(2).fill({ csv: 'code,name\r\n' }))
+  expect(sent.map(({ body }) => body)).toEqual(Array(2).fill('code,name\r\n'))
 })
 
 test('without a valid row there is nothing to save', async () => {
